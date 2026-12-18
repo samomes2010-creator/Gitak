@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Գիտակ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;color:#fff;font-weight:800;
+  font-family:"Noto Sans Armenian","Sylfaen","Mshtakan",system-ui,sans-serif;text-shadow:0 3px 0 rgba(20,10,70,.3);
+  background:radial-gradient(circle at 20% 0%,#5b8cff 0%,#3a47c9 45%,#241a6b 100%) fixed}
+.w{width:100%;max-width:460px;text-align:center}
+h1{font-size:76px;margin:0}
+.sub{opacity:.85;font-size:20px;margin-bottom:26px}
+.card{background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.28);border-radius:28px;padding:22px;margin:16px 0}
+input{width:100%;font:inherit;font-weight:800;font-size:30px;text-align:center;text-transform:uppercase;letter-spacing:8px;padding:14px;border-radius:18px;border:5px solid #1c1546;color:#1c1546;text-shadow:none}
+a.b,button{display:block;width:100%;margin-top:12px;font:inherit;font-weight:900;font-size:26px;color:#fff;text-decoration:none;text-shadow:0 3px 0 rgba(0,0,0,.3);
+  border:5px solid #1c1546;border-bottom-width:10px;border-radius:999px;padding:12px;background:#3ddc84;cursor:pointer}
+a.b.blue{background:#3a86ff}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Գիտակ</h1>
+  <div class="sub">Վիկտորինա դպրոցի համար</div>
+  <div class="card">
+    <input id="c" maxlength="4" placeholder="ԿՈԴ" autocomplete="off" autocapitalize="characters">
+    <button id="go">Ես աշակերտ եմ</button>
+  </div>
+  <a class="b blue" href="/teacher">Ես ուսուցիչ եմ</a>
+</div>
+<script>
+document.getElementById('go').onclick = function () {
+  var c = document.getElementById('c').value.trim().toUpperCase();
+  location.href = '/play' + (c ? '?room=' + encodeURIComponent(c) : '');
+};
+document.getElementById('c').onkeydown = function (e) { if (e.key === 'Enter') document.getElementById('go').click(); };
+</script>
+</body>
+</html>

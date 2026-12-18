@@ -1,210 +1,343 @@
-const express = require('express');
+'use strict';
 const http = require('http');
-const { Server } = require('socket.io');
-
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 1e6 });
-
-app.use(express.static('public'));
-app.get('/health', (req, res) => res.send('ok'));
-
-const games = new Map();
-const MAX_GAMES = 500, MAX_PLAYERS = 200, MAX_Q = 50;
-
-const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
-const fn = f => (typeof f === 'function' ? f : () => {});
-
-function newPin() {
-  let pin;
-  do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (games.has(pin));
-  return pin;
-}
-
-function cleanQuiz(raw) {
-  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_Q) return null;
-  const quiz = [];
-  for (const x of raw) {
-    if (!x || !Array.isArray(x.o) || x.o.length !== 4) return null;
-    const q = str(x.q, 200);
-    const o = x.o.map(t => str(t, 100));
-    const c = Number(x.c);
-    if (!q || o.some(t => !t) || !Number.isInteger(c) || c < 0 || c > 3) return null;
-    quiz.push({ q, o, c });
-  }
-  return quiz;
-}
-
-const active = g => [...g.players.values()].filter(p => p.on);
-const names = g => [...g.players.values()].map(p => p.name);
-const board = g =>
-  [...g.players.entries()]
-    .map(([id, p]) => ({ id, name: p.name, score: p.score }))
-    .sort((a, b) => b.score - a.score);
-
-function sendQuestion(g) {
-  const q = g.quiz[g.qi];
-  g.state = 'question';
-  g.answers = new Map();
-  g.start = Date.now();
-  io.to(g.pin).emit('question', { i: g.qi, n: g.quiz.length, text: q.q, o: q.o, limit: g.limit });
-  clearTimeout(g.timer);
-  g.timer = setTimeout(() => endQuestion(g), g.limit * 1000 + 700);
-}
-
-function endQuestion(g) {
-  if (g.state !== 'question') return;
-  clearTimeout(g.timer);
-  g.state = 'result';
-  const q = g.quiz[g.qi];
-  const counts = [0, 0, 0, 0];
-
-  g.players.forEach((p, id) => {
-    const ans = g.answers.get(id);
-    let ok = false, pts = 0;
-    if (ans) {
-      counts[ans.a]++;
-      if (ans.a === q.c) {
-        ok = true;
-        const frac = Math.min(1, Math.max(0, (ans.t - g.start) / (g.limit * 1000)));
-        pts = Math.round(1000 * (1 - frac / 2));
-      }
-    }
-    p.score += pts;
-    p.last = { ok, pts, answered: !!ans };
-  });
-
-  const sorted = board(g);
-  const rank = {};
-  sorted.forEach((r, i) => { rank[r.id] = i + 1; });
-
-  io.to(g.host).emit('result', {
-    correct: q.c,
-    counts,
-    top: sorted.slice(0, 5).map(r => ({ name: r.name, score: r.score })),
-    last: g.qi === g.quiz.length - 1
-  });
-
-  g.players.forEach((p, id) => {
-    io.to(id).emit('result', {
-      ok: p.last.ok,
-      answered: p.last.answered,
-      pts: p.last.pts,
-      score: p.score,
-      rank: rank[id],
-      correct: q.c
-    });
-  });
-}
-
-function finish(g) {
-  g.state = 'end';
-  const sorted = board(g);
-  io.to(g.host).emit('end', { list: sorted.map(r => ({ name: r.name, score: r.score })) });
-  sorted.forEach((r, i) => {
-    io.to(r.id).emit('end', { place: i + 1, score: r.score, total: sorted.length });
-  });
-}
-
-io.on('connection', socket => {
-  let game = null;
-  let isHost = false;
-
-  socket.on('host:create', (data, ack) => {
-    ack = fn(ack);
-    const quiz = cleanQuiz(data && data.quiz);
-    if (!quiz) return ack({ error: 'bad_quiz' });
-    if (games.size >= MAX_GAMES) return ack({ error: 'busy' });
-    const limit = Math.min(120, Math.max(5, Number(data.limit) || 20));
-    const pin = newPin();
-    game = {
-      pin, host: socket.id, quiz, limit,
-      state: 'lobby', qi: 0, start: 0, timer: null,
-      players: new Map(), answers: new Map(), created: Date.now()
-    };
-    games.set(pin, game);
-    isHost = true;
-    socket.join(pin);
-    ack({ pin });
-  });
-
-  socket.on('player:join', (data, ack) => {
-    ack = fn(ack);
-    const g = games.get(str(data && data.pin, 6));
-    const name = str(data && data.name, 16);
-    if (!g) return ack({ error: 'notfound' });
-    if (g.state !== 'lobby') return ack({ error: 'started' });
-    if (!name) return ack({ error: 'noname' });
-    if (g.players.size >= MAX_PLAYERS) return ack({ error: 'full' });
-    if (names(g).some(n => n.toLowerCase() === name.toLowerCase())) return ack({ error: 'taken' });
-    game = g;
-    g.players.set(socket.id, { name, score: 0, on: true, last: null });
-    socket.join(g.pin);
-    ack({ ok: true, name });
-    io.to(g.host).emit('lobby', names(g));
-  });
-
-  socket.on('host:start', () => {
-    const g = game;
-    if (!isHost || !g || g.state !== 'lobby' || g.players.size === 0) return;
-    g.qi = 0;
-    sendQuestion(g);
-  });
-
-  socket.on('player:answer', data => {
-    const g = game;
-    if (!g || isHost || g.state !== 'question') return;
-    const a = Number(data && data.a);
-    if (!Number.isInteger(a) || a < 0 || a > 3 || g.answers.has(socket.id)) return;
-    g.answers.set(socket.id, { a, t: Date.now() });
-    const total = active(g).length;
-    io.to(g.host).emit('answered', { count: g.answers.size, total });
-    if (g.answers.size >= total) endQuestion(g);
-  });
-
-  socket.on('host:skip', () => {
-    if (isHost && game) endQuestion(game);
-  });
-
-  socket.on('host:next', () => {
-    const g = game;
-    if (!isHost || !g || g.state !== 'result') return;
-    g.qi++;
-    if (g.qi >= g.quiz.length) return finish(g);
-    sendQuestion(g);
-  });
-
-  socket.on('disconnect', () => {
-    const g = game;
-    if (!g) return;
-    if (isHost) {
-      clearTimeout(g.timer);
-      socket.to(g.pin).emit('hostleft');
-      games.delete(g.pin);
-      return;
-    }
-    if (g.state === 'lobby') {
-      g.players.delete(socket.id);
-      io.to(g.host).emit('lobby', names(g));
-    } else {
-      const p = g.players.get(socket.id);
-      if (p) p.on = false;
-      if (g.state === 'question') {
-        const total = active(g).length;
-        io.to(g.host).emit('answered', { count: g.answers.size, total });
-        if (total > 0 && g.answers.size >= total) endQuestion(g);
-      }
-    }
-  });
-});
-
-// Удаляем игры старше 6 часов
-setInterval(() => {
-  const limit = Date.now() - 6 * 3600 * 1000;
-  for (const [pin, g] of games) {
-    if (g.created < limit) { clearTimeout(g.timer); games.delete(pin); }
-  }
-}, 10 * 60 * 1000);
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const { WebSocketServer } = require('ws');
+const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('Gitak running on port ' + PORT));
+const ROOT = __dirname;
+const MAX_PHONES = 64;
+const ACCS = ['none', 'horns', 'antenna', 'sprout', 'ears', 'crown', 'glasses', 'bow', 'hat', 'cap'];
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '300kb' }));
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+
+/* ---------- Вспомогательное ---------- */
+const db = () => store.db;
+const newToken = () => crypto.randomBytes(24).toString('hex');
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+
+const rate = new Map();
+function limited(key, max, ms) {
+  const now = Date.now();
+  const arr = (rate.get(key) || []).filter(t => now - t < ms);
+  arr.push(now);
+  rate.set(key, arr);
+  return arr.length > max;
+}
+setInterval(() => rate.clear(), 10 * 60 * 1000).unref();
+
+function auth(req, res, next) {
+  const h = req.headers.authorization || '';
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
+  const s = db().sessions[tok];
+  if (!s || Date.now() - s.t > 30 * 864e5 || !db().users[s.uid]) return res.status(401).json({ error: 'auth' });
+  req.uid = s.uid;
+  req.user = db().users[s.uid];
+  req.token = tok;
+  next();
+}
+
+/* ---------- Аккаунты учителей ---------- */
+app.get('/health', (req, res) => res.send('ok'));
+
+app.post('/api/register', (req, res) => {
+  if (limited('reg:' + req.ip, 10, 3600e3)) return res.status(429).json({ error: 'rate' });
+  const b = req.body || {};
+  const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+  const pw = String(b.password || '');
+  const name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 40);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'email' });
+  if (pw.length < 6 || pw.length > 100) return res.status(400).json({ error: 'password' });
+  const d = db();
+  if (Object.values(d.users).some(u => u.email === email)) return res.status(409).json({ error: 'exists' });
+  const id = crypto.randomBytes(8).toString('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  d.users[id] = { id, email, name, salt, hash: hashPw(pw, salt), created: Date.now() };
+  const token = newToken();
+  d.sessions[token] = { uid: id, t: Date.now() };
+  store.save();
+  res.json({ token, email, name });
+});
+
+app.post('/api/login', (req, res) => {
+  const b = req.body || {};
+  const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+  const pw = String(b.password || '');
+  if (limited('log:' + req.ip + email, 10, 10 * 60e3)) return res.status(429).json({ error: 'rate' });
+  const u = Object.values(db().users).find(x => x.email === email);
+  let ok = false;
+  if (u && pw.length <= 100) {
+    const a = Buffer.from(hashPw(pw, u.salt), 'hex');
+    const c = Buffer.from(u.hash, 'hex');
+    ok = a.length === c.length && crypto.timingSafeEqual(a, c);
+  }
+  if (!ok) return res.status(401).json({ error: 'login' });
+  const token = newToken();
+  db().sessions[token] = { uid: u.id, t: Date.now() };
+  store.save();
+  res.json({ token, email: u.email, name: u.name });
+});
+
+app.post('/api/logout', auth, (req, res) => {
+  delete db().sessions[req.token];
+  store.save();
+  res.json({ ok: true });
+});
+
+app.get('/api/me', auth, (req, res) => res.json({ email: req.user.email, name: req.user.name }));
+
+/* ---------- Викторины ---------- */
+function cleanQuiz(b) {
+  if (!b) return null;
+  const title = String(b.title || '').replace(/[<>]/g, '').trim().slice(0, 80);
+  if (!title) return null;
+  if (!Array.isArray(b.questions) || b.questions.length < 1 || b.questions.length > 100) return null;
+  const questions = [];
+  for (const x of b.questions) {
+    if (!x || !Array.isArray(x.o) || x.o.length < 2 || x.o.length > 4) return null;
+    const q = String(x.q || '').replace(/[<>]/g, '').trim().slice(0, 200);
+    const o = x.o.map(t => String(t == null ? '' : t).replace(/[<>]/g, '').trim().slice(0, 100));
+    const c = Number(x.c);
+    if (!q || o.some(t => !t) || !Number.isInteger(c) || c < 0 || c >= o.length) return null;
+    questions.push({ q, o, c });
+  }
+  return { title, questions };
+}
+
+const mine = uid => Object.values(db().quizzes).filter(q => q.uid === uid);
+
+app.get('/api/quizzes', auth, (req, res) => {
+  res.json(mine(req.uid)
+    .sort((a, b) => b.updated - a.updated)
+    .map(q => ({ id: q.id, title: q.title, count: q.questions.length, updated: q.updated })));
+});
+
+app.get('/api/quizzes/:id', auth, (req, res) => {
+  const q = db().quizzes[req.params.id];
+  if (!q || q.uid !== req.uid) return res.status(404).json({ error: 'notfound' });
+  res.json({ id: q.id, title: q.title, questions: q.questions });
+});
+
+app.post('/api/quizzes', auth, (req, res) => {
+  const c = cleanQuiz(req.body);
+  if (!c) return res.status(400).json({ error: 'bad_quiz' });
+  if (mine(req.uid).length >= 50) return res.status(400).json({ error: 'limit' });
+  const id = crypto.randomBytes(6).toString('hex');
+  db().quizzes[id] = { id, uid: req.uid, title: c.title, questions: c.questions, updated: Date.now() };
+  store.save();
+  res.json({ id });
+});
+
+app.put('/api/quizzes/:id', auth, (req, res) => {
+  const q = db().quizzes[req.params.id];
+  if (!q || q.uid !== req.uid) return res.status(404).json({ error: 'notfound' });
+  const c = cleanQuiz(req.body);
+  if (!c) return res.status(400).json({ error: 'bad_quiz' });
+  q.title = c.title; q.questions = c.questions; q.updated = Date.now();
+  store.save();
+  res.json({ id: q.id });
+});
+
+app.delete('/api/quizzes/:id', auth, (req, res) => {
+  const q = db().quizzes[req.params.id];
+  if (!q || q.uid !== req.uid) return res.status(404).json({ error: 'notfound' });
+  delete db().quizzes[q.id];
+  store.save();
+  res.json({ ok: true });
+});
+
+/* ---------- Страницы и статика ---------- */
+const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
+app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
+const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2)$/i;
+const DENY = /^\/(server|store)\.js$/i;
+app.use((req, res, next) => {
+  if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();
+  next();
+});
+app.use(express.static(ROOT, { dotfiles: 'deny', index: false, maxAge: 0 }));
+
+/* ---------- WebSocket: комнаты ---------- */
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+const rooms = new Map();
+const LET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function newCode() {
+  for (;;) {
+    let s = '';
+    for (let i = 0; i < 4; i++) s += LET[crypto.randomInt(LET.length)];
+    if (!rooms.has(s)) return s;
+  }
+}
+const send = (ws, o) => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); } catch (e) { /* ignore */ } } };
+const cleanName = n => String(n == null ? '' : n).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Խաղացող';
+const cleanColor = c => (/^#[0-9a-fA-F]{6}$/.test(String(c)) ? String(c) : '');
+const cleanAcc = a => (ACCS.includes(a) ? a : 'none');
+const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+
+function closeRoom(room, reason) {
+  clearTimeout(room.closeTimer);
+  room.phones.forEach(p => { send(p.ws, { t: 'closed', reason }); });
+  rooms.delete(room.code);
+}
+
+function handle(ws, m) {
+  const room = ws.room;
+
+  if (m.t === 'host') {
+    if (ws.role) return;
+    const s = db().sessions[m.token];
+    if (!s) return send(ws, { t: 'err', reason: 'auth' });
+    let r;
+    if (m.code && rooms.has(String(m.code))) {
+      r = rooms.get(String(m.code));
+      if (r.key !== m.key || r.uid !== s.uid) return send(ws, { t: 'err', reason: 'no_room' });
+      if (r.host && r.host !== ws) { r.host.room = null; try { r.host.close(); } catch (e) { /* ignore */ } }
+      clearTimeout(r.closeTimer);
+    } else {
+      if (rooms.size >= 3000) return send(ws, { t: 'err', reason: 'busy' });
+      r = { code: newCode(), key: newToken(), uid: s.uid, host: null, phones: new Map(), created: Date.now(), closeTimer: null };
+      rooms.set(r.code, r);
+    }
+    r.host = ws; ws.role = 'host'; ws.room = r;
+    send(ws, {
+      t: 'hosted', code: r.code, key: r.key,
+      phones: [...r.phones].map(([id, p]) => ({ id, name: p.name, color: p.color, acc: p.acc, on: !!p.ws }))
+    });
+    r.phones.forEach(p => send(p.ws, { t: 'host_on' }));
+    return;
+  }
+
+  if (m.t === 'join') {
+    if (ws.role) return;
+    if (limited('j:' + ws.ip, 150, 10000)) return send(ws, { t: 'err', reason: 'busy' });
+    const r = rooms.get(String(m.code || '').toUpperCase());
+    if (!r) return send(ws, { t: 'err', reason: 'no_room' });
+    const id = String(m.id || '');
+    if (!/^[A-Za-z0-9_-]{6,24}$/.test(id)) return send(ws, { t: 'err', reason: 'bad_id' });
+    let p = r.phones.get(id);
+    if (!p) {
+      if (r.phones.size >= MAX_PHONES) return send(ws, { t: 'err', reason: 'full' });
+      p = { ws: null };
+      r.phones.set(id, p);
+    } else if (p.ws && p.ws !== ws) {
+      p.ws.room = null;
+      try { p.ws.close(); } catch (e) { /* ignore */ }
+    }
+    p.name = cleanName(m.name);
+    p.color = cleanColor(m.color) || '#7c6cff';
+    p.acc = cleanAcc(m.acc);
+    p.ws = ws;
+    ws.role = 'phone'; ws.room = r; ws.pid = id;
+    send(ws, { t: 'joined', hostOn: !!(r.host && r.host.readyState === 1) });
+    send(r.host, { t: 'p', k: 'join', id, name: p.name, color: p.color, acc: p.acc });
+    return;
+  }
+
+  if (!room) return;
+
+  if (ws.role === 'phone') {
+    const p = room.phones.get(ws.pid);
+    if (!p || p.ws !== ws) return;
+    if (m.t === 'info') {
+      p.name = cleanName(m.name);
+      p.color = cleanColor(m.color) || p.color;
+      p.acc = cleanAcc(m.acc);
+      send(room.host, { t: 'p', k: 'info', id: ws.pid, name: p.name, color: p.color, acc: p.acc });
+    } else if (m.t === 'in') {
+      const now = Date.now();
+      if (now - ws.lastIn < 15) return;
+      ws.lastIn = now;
+      send(room.host, { t: 'p', k: 'in', id: ws.pid, x: num(m.x, -1, 1), y: num(m.y, -1, 1), a: m.a ? 1 : 0, n: num(m.n, 0, 1e9) | 0 });
+    } else if (m.t === 'ans') {
+      send(room.host, { t: 'p', k: 'ans', id: ws.pid, q: num(m.q, 0, 999) | 0, a: num(m.a, 0, 3) | 0 });
+    } else if (m.t === 'bye') {
+      room.phones.delete(ws.pid);
+      send(room.host, { t: 'p', k: 'leave', id: ws.pid });
+      ws.room = null;
+      try { ws.close(); } catch (e) { /* ignore */ }
+    }
+    return;
+  }
+
+  if (ws.role === 'host' && room.host === ws) {
+    if (m.t === 'to') {
+      const p = room.phones.get(String(m.id));
+      if (p && m.d && JSON.stringify(m.d).length < 4000) send(p.ws, { t: 'm', d: m.d });
+    } else if (m.t === 'all') {
+      if (m.d && JSON.stringify(m.d).length < 4000) room.phones.forEach(p => send(p.ws, { t: 'm', d: m.d }));
+    } else if (m.t === 'kick') {
+      const p = room.phones.get(String(m.id));
+      if (p) {
+        send(p.ws, { t: 'closed', reason: 'kicked' });
+        if (p.ws) { p.ws.room = null; try { p.ws.close(); } catch (e) { /* ignore */ } }
+        room.phones.delete(String(m.id));
+      }
+    } else if (m.t === 'close') {
+      closeRoom(room, 'ended');
+    }
+  }
+}
+
+function onClose(ws) {
+  const room = ws.room;
+  if (!room) return;
+  if (ws.role === 'host' && room.host === ws) {
+    room.host = null;
+    room.phones.forEach(p => send(p.ws, { t: 'host_off' }));
+    clearTimeout(room.closeTimer);
+    room.closeTimer = setTimeout(() => closeRoom(room, 'host_gone'), 15 * 60 * 1000);
+  } else if (ws.role === 'phone') {
+    const p = room.phones.get(ws.pid);
+    if (p && p.ws === ws) {
+      p.ws = null;
+      send(room.host, { t: 'p', k: 'off', id: ws.pid });
+    }
+  }
+}
+
+wss.on('connection', (ws, req) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  ws.role = null; ws.room = null; ws.pid = null; ws.lastIn = 0;
+  let cnt = 0, since = Date.now();
+  ws.on('message', raw => {
+    const now = Date.now();
+    if (now - since > 1000) { since = now; cnt = 0; }
+    if (++cnt > 200) return;
+    let m;
+    try { m = JSON.parse(raw); } catch (e) { return; }
+    if (!m || typeof m.t !== 'string') return;
+    try { handle(ws, m); } catch (e) { console.error('ws error', e.message); }
+  });
+  ws.on('close', () => onClose(ws));
+  ws.on('error', () => {});
+});
+
+setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (!ws.isAlive) return ws.terminate();
+    ws.isAlive = false;
+    try { ws.ping(); } catch (e) { /* ignore */ }
+  });
+  const old = Date.now() - 10 * 3600e3;
+  rooms.forEach(r => { if (r.created < old) closeRoom(r, 'expired'); });
+}, 30000).unref();
+
+store.init().then(() => {
+  server.listen(PORT, () => console.log('Gitak running on port ' + PORT));
+}).catch(e => { console.error('Start error', e); process.exit(1); });
+
+process.on('SIGTERM', async () => { await store.flush(); process.exit(0); });

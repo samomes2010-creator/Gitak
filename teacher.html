@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Գիտակ — ուսուցչի կաբինետ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Noto Sans Armenian","Sylfaen","Mshtakan",system-ui,sans-serif;font-weight:700;color:#1c1546;
+  background:radial-gradient(circle at 20% 0%,#5b8cff 0%,#3a47c9 45%,#241a6b 100%) fixed}
+#app{max-width:980px;margin:0 auto;padding:22px 16px 60px}
+h1{color:#fff;font-size:36px;margin:0}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;color:#fff}
+.top .sp{flex:1}
+.card{background:#fff;border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.card h2{margin:0 0 10px;font-size:26px}
+input,select{width:100%;font:inherit;font-size:18px;padding:12px 14px;border-radius:14px;border:3px solid #cfd2f5;margin:6px 0;color:#1c1546}
+input:focus{outline:none;border-color:#3a86ff}
+button{font:inherit;font-weight:800;font-size:18px;border:0;border-radius:14px;padding:12px 20px;cursor:pointer;background:#3a86ff;color:#fff}
+button:active{transform:translateY(2px)}
+button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e7fb;color:#1c1546}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row>.grow{flex:1;min-width:140px}
+.err{color:#d6204a;min-height:24px;font-size:16px}
+.muted{opacity:.65;font-size:15px}
+.q{border:3px solid #e1e3fb;border-radius:18px;padding:14px;margin:12px 0}
+.q .o{display:flex;align-items:center;gap:10px}
+.q .o b{width:28px;text-align:center}
+.q .o label{white-space:nowrap;font-size:15px}
+.q .o input[type=radio]{width:auto;margin:0 4px}
+.tabs{display:flex;gap:8px;margin-bottom:6px}
+.tabs button{flex:1}
+.empty{color:#fff;text-align:center;padding:40px 0;font-size:20px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+  'use strict';
+  var app = document.getElementById('app');
+  var TXT = {
+    title: 'Գիտակ', teacher: 'Ուսուցչի կաբինետ',
+    login: 'Մուտք', register: 'Գրանցում', email: 'Էլ. փոստ', pass: 'Գաղտնաբառ (առնվազն 6 նիշ)', name: 'Անուն',
+    badLogin: 'Սխալ էլ. փոստ կամ գաղտնաբառ', exists: 'Այս էլ. փոստով հաշիվ արդեն կա', badEmail: 'Սխալ էլ. փոստ',
+    badPass: 'Գաղտնաբառը պետք է լինի 6–100 նիշ', rate: 'Չափազանց շատ փորձեր, փորձիր ավելի ուշ', err: 'Սխալ տեղի ունեցավ',
+    my: 'Իմ վիկտորինաները', newQ: 'Նոր վիկտորինա', none: 'Դեռ վիկտորինաներ չկան', qn: 'հարց',
+    start: 'Սկսել խաղը', edit: 'Խմբագրել', del: 'Ջնջել', delAsk: 'Ջնջե՞լ վիկտորինան', logout: 'Ելք',
+    qTitle: 'Վիկտորինայի վերնագիրը', question: 'Հարց', qtext: 'Հարցի տեքստը', ans: 'Պատասխան', correct: 'Ճիշտ է',
+    addQ: 'Ավելացնել հարց', delQ: 'Ջնջել հարցը', save: 'Պահպանել', back: 'Հետ', saved: 'Պահպանվեց',
+    needTitle: 'Գրիր վիկտորինայի վերնագիրը', needQ: 'Ավելացրու գոնե մեկ հարց',
+    bad: 'Լրացրու հարցի տեքստը և առնվազն 2 պատասխան (հարց {0})', badC: 'Ճիշտ պատասխանը դատարկ է (հարց {0})',
+    hint: 'Եթե պետք է միայն 2 պատասխան (օրինակ՝ ճիշտ/սխալ), թողեք վերջին դաշտերը դատարկ։', limit: 'Վիկտորինաների սահմանը լցված է'
+  };
+  function t(k) { var s = TXT[k] || k; for (var i = 1; i < arguments.length; i++) s = s.replace('{' + (i - 1) + '}', arguments[i]); return s; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  var token = localStorage.getItem('gitak_token') || '';
+  var me = {}, ed = null, mode = 'login';
+
+  function api(method, url, body) {
+    var h = { 'Content-Type': 'application/json' };
+    if (token) h.Authorization = 'Bearer ' + token;
+    return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); });
+  }
+  function logout() { token = ''; localStorage.removeItem('gitak_token'); showAuth(); }
+
+  /* ---------- Вход / регистрация ---------- */
+  function showAuth(msg) {
+    app.innerHTML =
+      '<div class="top"><h1>' + t('title') + '</h1><span>' + t('teacher') + '</span></div>' +
+      '<div class="card" style="max-width:440px;margin:40px auto">' +
+        '<div class="tabs"><button class="' + (mode === 'login' ? '' : 'x') + '" id="tl">' + t('login') + '</button>' +
+        '<button class="' + (mode === 'reg' ? '' : 'x') + '" id="tr">' + t('register') + '</button></div>' +
+        (mode === 'reg' ? '<input id="nm" placeholder="' + t('name') + '" maxlength="40">' : '') +
+        '<input id="em" type="email" placeholder="' + t('email') + '" autocomplete="email">' +
+        '<input id="pw" type="password" placeholder="' + t('pass') + '" autocomplete="' + (mode === 'reg' ? 'new-password' : 'current-password') + '">' +
+        '<div class="err" id="err">' + (msg ? esc(msg) : '') + '</div>' +
+        '<button class="g" style="width:100%" id="go">' + (mode === 'reg' ? t('register') : t('login')) + '</button>' +
+      '</div>';
+    document.getElementById('tl').onclick = function () { mode = 'login'; showAuth(); };
+    document.getElementById('tr').onclick = function () { mode = 'reg'; showAuth(); };
+    var go = function () {
+      var body = { email: document.getElementById('em').value, password: document.getElementById('pw').value };
+      if (mode === 'reg') body.name = document.getElementById('nm').value;
+      api('POST', mode === 'reg' ? '/api/register' : '/api/login', body).then(function (r) {
+        if (r.status === 200 && r.j.token) {
+          token = r.j.token; localStorage.setItem('gitak_token', token); me = r.j; showList();
+        } else {
+          var e = r.j.error, m = e === 'login' ? t('badLogin') : e === 'exists' ? t('exists') : e === 'email' ? t('badEmail') :
+            e === 'password' ? t('badPass') : e === 'rate' ? t('rate') : t('err');
+          document.getElementById('err').textContent = m;
+        }
+      });
+    };
+    document.getElementById('go').onclick = go;
+    document.getElementById('pw').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+  }
+
+  /* ---------- Список ---------- */
+  function showList() {
+    app.innerHTML = '<div class="top"><h1>' + t('title') + '</h1><span class="sp"></span><span>' + esc(me.name || me.email || '') + '</span><button class="x" id="lo">' + t('logout') + '</button></div>' +
+      '<div class="row"><h1 class="grow" style="font-size:26px">' + t('my') + '</h1><button class="g" id="nw">+ ' + t('newQ') + '</button></div><div id="list"></div>';
+    document.getElementById('lo').onclick = function () { api('POST', '/api/logout').then(logout); };
+    document.getElementById('nw').onclick = function () { openEditor(null); };
+    api('GET', '/api/quizzes').then(function (r) {
+      if (r.status === 401) return logout();
+      var list = Array.isArray(r.j) ? r.j : [];
+      document.getElementById('list').innerHTML = list.length ? list.map(function (q) {
+        return '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">' + esc(q.title) + '</h2><div class="muted">' + q.count + ' ' + t('qn') + '</div></div>' +
+          '<button class="g" data-a="start" data-id="' + q.id + '">▶ ' + t('start') + '</button>' +
+          '<button data-a="edit" data-id="' + q.id + '">' + t('edit') + '</button>' +
+          '<button class="r" data-a="del" data-id="' + q.id + '">' + t('del') + '</button></div></div>';
+      }).join('') : '<div class="empty">' + t('none') + '</div>';
+    });
+  }
+
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-a]'); if (!b) return;
+    var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
+    if (a === 'start') { sessionStorage.removeItem('gitak_room'); location.href = '/host?quiz=' + id; }
+    else if (a === 'edit') openEditor(id);
+    else if (a === 'del') { if (confirm(t('delAsk') + '?')) api('DELETE', '/api/quizzes/' + id).then(showList); }
+    else if (a === 'dq') { readEditor(); ed.questions.splice(+id, 1); if (!ed.questions.length) ed.questions.push(blank()); showEditor(); }
+    else if (a === 'addq') { readEditor(); ed.questions.push(blank()); showEditor(true); }
+  });
+
+  /* ---------- Редактор ---------- */
+  function blank() { return { q: '', o: ['', '', '', ''], c: 0 }; }
+
+  function openEditor(id) {
+    if (!id) { ed = { id: null, title: '', questions: [blank()] }; showEditor(); return; }
+    api('GET', '/api/quizzes/' + id).then(function (r) {
+      if (r.status !== 200) return showList();
+      ed = { id: r.j.id, title: r.j.title, questions: r.j.questions.map(function (q) {
+        var o = q.o.slice(); while (o.length < 4) o.push('');
+        return { q: q.q, o: o, c: q.c };
+      }) };
+      showEditor();
+    });
+  }
+
+  function showEditor(scrollEnd) {
+    app.innerHTML = '<div class="top"><button class="x" id="bk">← ' + t('back') + '</button><span class="sp"></span><button class="g" id="sv">' + t('save') + '</button></div>' +
+      '<div class="card"><input id="ti" maxlength="80" placeholder="' + t('qTitle') + '" value="' + esc(ed.title) + '"><div class="muted">' + t('hint') + '</div></div>' +
+      ed.questions.map(function (q, i) {
+        return '<div class="q card" data-i="' + i + '"><h2>' + t('question') + ' ' + (i + 1) + '</h2>' +
+          '<input class="qt" maxlength="200" placeholder="' + t('qtext') + '" value="' + esc(q.q) + '">' +
+          q.o.map(function (o, j) {
+            return '<div class="o"><b>' + 'ԱԲԳԴ'.charAt(j) + '</b><input class="ot" data-j="' + j + '" maxlength="100" placeholder="' + t('ans') + '" value="' + esc(o) + '">' +
+              '<label><input type="radio" name="c' + i + '" value="' + j + '"' + (q.c === j ? ' checked' : '') + '>' + t('correct') + '</label></div>';
+          }).join('') +
+          '<div style="margin-top:8px"><button class="x" data-a="dq" data-id="' + i + '">' + t('delQ') + '</button></div></div>';
+      }).join('') +
+      '<div class="row"><button data-a="addq">+ ' + t('addQ') + '</button><span class="err" id="err"></span></div>';
+    document.getElementById('bk').onclick = showList;
+    document.getElementById('sv').onclick = save;
+    if (scrollEnd) window.scrollTo(0, document.body.scrollHeight);
+  }
+
+  function readEditor() {
+    ed.title = document.getElementById('ti').value;
+    document.querySelectorAll('.q[data-i]').forEach(function (el) {
+      var i = +el.getAttribute('data-i'), q = ed.questions[i];
+      q.q = el.querySelector('.qt').value;
+      el.querySelectorAll('.ot').forEach(function (inp) { q.o[+inp.getAttribute('data-j')] = inp.value; });
+      var r = el.querySelector('input[type=radio]:checked'); q.c = r ? +r.value : 0;
+    });
+  }
+
+  function save() {
+    readEditor();
+    var err = document.getElementById('err');
+    if (!ed.title.trim()) { err.textContent = t('needTitle'); return; }
+    if (!ed.questions.length) { err.textContent = t('needQ'); return; }
+    var out = [];
+    for (var i = 0; i < ed.questions.length; i++) {
+      var q = ed.questions[i], o = [], c = -1;
+      if (!q.q.trim()) { err.textContent = t('bad', i + 1); return; }
+      for (var j = 0; j < 4; j++) {
+        if (q.o[j].trim()) { if (j === q.c) c = o.length; o.push(q.o[j].trim()); }
+      }
+      if (o.length < 2) { err.textContent = t('bad', i + 1); return; }
+      if (c < 0) { err.textContent = t('badC', i + 1); return; }
+      out.push({ q: q.q.trim(), o: o, c: c });
+    }
+    var body = { title: ed.title.trim(), questions: out };
+    api(ed.id ? 'PUT' : 'POST', ed.id ? '/api/quizzes/' + ed.id : '/api/quizzes', body).then(function (r) {
+      if (r.status === 200) { err.style.color = '#1a9d5c'; err.textContent = t('saved'); setTimeout(showList, 500); }
+      else if (r.status === 401) logout();
+      else err.textContent = r.j.error === 'limit' ? t('limit') : t('err');
+    });
+  }
+
+  /* ---------- Старт ---------- */
+  if (token) {
+    api('GET', '/api/me').then(function (r) {
+      if (r.status === 200) { me = r.j; showList(); } else { token = ''; localStorage.removeItem('gitak_token'); showAuth(); }
+    });
+  } else showAuth();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Գիտակ — խաղի էկրան</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="quiz.css">
+</head>
+<body>
+<div id="viewport">
+  <div id="stage" data-screen="quiz">
+    <div id="qbg"></div>
+    <div id="quiz"></div>
+
+    <!-- Игровой слой движка Party Arena -->
+    <div id="game-layer">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+      <button class="btn btn-blue btn-pause" id="game-pause" aria-label="Pause">❚❚</button>
+    </div>
+    <div id="game-panel" data-mode="pause">
+      <div class="gp-card">
+        <div class="gp-icon" id="gp-icon">⏸️</div>
+        <h3 id="gp-title">ПАУЗА</h3>
+        <p id="gp-text"></p>
+        <div class="gp-btns">
+          <button class="btn btn-green btn-small" id="gp-main" data-gp="resume" data-default>OK</button>
+          <button class="btn btn-pink btn-small" data-gp="lobby">⏭</button>
+          <button class="btn btn-blue btn-small btn-snd-s" data-gp="music" data-music aria-label="Music"><span class="snd-ico">🔊</span></button>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-blue btn-snd btn-fs" id="fs-btn" aria-label="Fullscreen"><span class="snd-ico">⛶</span></button>
+    <button class="btn btn-blue btn-snd" id="snd-btn" data-action="music" data-music aria-label="Music"><span class="snd-ico">🔊</span></button>
+  </div>
+</div>
+<div id="pad" aria-hidden="true">
+  <div id="pad-stick"><div class="pad-base"><div class="pad-knob"></div></div></div>
+  <div id="pad-btn"><span id="pad-btn-label">GO</span></div>
+</div>
+
+<script src="music.js"></script>
+<script src="game.js"></script>
+<script src="sumo.js"></script>
+<script src="coins.js"></script>
+<script src="last.js"></script>
+<script src="platforms.js"></script>
+<script src="bomb.js"></script>
+<script src="hockey.js"></script>
+<script src="football.js"></script>
+<script src="racing.js"></script>
+<script src="qr.js"></script>
+<script src="fs.js"></script>
+<script src="common.js"></script>
+<script src="host.js"></script>
+</body>
+</html>
