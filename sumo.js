@@ -281,7 +281,7 @@
           finished = true;
           var score = ps.map(function (q) { return q.p.name + ' ' + q.wins; }).join('   ·   ');
           var rk = E.rankBy(ps.map(function (q) { return { i: q.i, v: q.wins * 10 + (q === winner ? 1 : 0) }; }));
-          E.finish({ icon: '🏆', title: winner.p.name + ' — ЧЕМПИОН!', text: score, ranking: rk.ranking, places: rk.places });
+          E.finish({ icon: '🏆', title: winner.p.name + ' — ՉԵՄՊԻՈՆ Է!', text: score, ranking: rk.ranking, places: rk.places });
         }
       }
     }
@@ -467,12 +467,12 @@
         a = pt < 1.5 ? 1 : Math.max(0, (1.8 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('РАУНД ' + round, CX, CY - 20, 190, '#ffd60a', pt);
-        E.text('ПЕРВЫЙ ДО ' + WINS + ' ПОБЕД', CX, CY + 110, 54, '#fff', { outline: 10 });
+        E.banner('ՓՈՒԼ ' + round, CX, CY - 20, 190, '#ffd60a', pt);
+        E.text('ԽԱՂԸ ՄԻՆՉԵՎ ' + WINS + ' ՀԱՂԹԱՆԱԿ', CX, CY + 110, 54, '#fff', { outline: 10 });
         ctx.restore();
         if (round === 1) {
-          E.text('ДЖОЙСТИК — ДВИЖЕНИЕ   ·   КНОПКА — РЫВОК', CX, 1030, 30, '#fff', { outline: 7 });
-          E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', CX, 1064, 24, '#fff', { outline: 6 });
+          E.text('ՋՈՅՍՏԻՔ — ՇԱՐԺՎԵԼ   ·   ԿՈՃԱԿ — ԹԱՓ', CX, 1030, 30, '#fff', { outline: 7 });
+          E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', CX, 1064, 24, '#fff', { outline: 6 });
         }
       } else if (phase === 'play' && pt < 0.9) {
         ctx.save();
@@ -480,14 +480,14 @@
         E.banner('GO!', CX, CY - 20, 260, '#8dff6e', pt);
         ctx.restore();
       } else if ((phase === 'end' || phase === 'over') && winner) {
-        var msg = winner.p.name + (matchOver ? ' — ЧЕМПИОН!' : ' ВЫИГРАЛ РАУНД!');
+        var msg = winner.p.name + (matchOver ? ' — ՉԵՄՊԻՈՆ Է!' : ' ՀԱՂԹԵՑ ՓՈՒԼԸ!');
         E.banner(msg, CX, 235, matchOver ? 110 : 96, winner.p.color, pt);
       }
 
       if (phase === 'play' && roundT > 9.5 && roundT < 12.5) {
         ctx.save();
         ctx.globalAlpha = 0.6 + Math.sin(E.time * 10) * 0.4;
-        E.text('АРЕНА СУЖАЕТСЯ!', CX, 150, 44, '#ff6b6b', { outline: 9 });
+        E.text('ԱՐԵՆԱՆ ՆԵՂԱՆՈՒՄ Է!', CX, 150, 44, '#ff6b6b', { outline: 9 });
         ctx.restore();
       }
     }
@@ -511,6 +511,6 @@
       drawBanners();
     }
 
-    return { actionLabel: 'РЫВОК', init: init, update: update, render: render };
+    return { actionLabel: 'ԹԱՓ', init: init, update: update, render: render };
   });
 })();

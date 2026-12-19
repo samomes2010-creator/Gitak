@@ -570,13 +570,13 @@
     gpTitle.textContent = o.title || '';
     gpText.textContent = o.text || '';
     if (mode === 'pause') {
-      gpMain.textContent = 'ПРОДОЛЖИТЬ';
+      gpMain.textContent = 'ՇԱՐՈՒՆԱԿԵԼ';
       gpMain.setAttribute('data-gp', 'resume');
     } else if (S.onFinish) {
-      gpMain.textContent = 'ДАЛЕЕ ▶';
+      gpMain.textContent = 'ԱՌԱՋ ▶';
       gpMain.setAttribute('data-gp', 'next');
     } else {
-      gpMain.textContent = 'ЕЩЁ РАЗ';
+      gpMain.textContent = 'ԿՐԿԻՆ';
       gpMain.setAttribute('data-gp', 'rematch');
     }
     panel.classList.add('open');
@@ -596,7 +596,7 @@
     if (!S.running || S.panel || S.ended) return;
     S.paused = true;
     if (window.PartyMusic) PartyMusic.duck(true);
-    openPanel('pause', { icon: '⏸️', title: 'ПАУЗА', text: 'Игра остановлена' });
+    openPanel('pause', { icon: '⏸️', title: 'ԴԱԴԱՐ', text: 'Խաղը դադարեցված է' });
   }
 
   function resume() {
@@ -765,7 +765,7 @@
     releaseInputs();
 
     S.game = factory(E);
-    padLabel.textContent = S.game.actionLabel || 'ЖМИ';
+    padLabel.textContent = S.game.actionLabel || 'ՍԵՂՄԻՐ';
     S.game.init(S.players);
 
     S.running = true;

@@ -313,7 +313,7 @@
     for (var i = 0; i < els.length; i++) els[i].textContent = ICONS[lvl];
     var bs = document.querySelectorAll('[data-music]');
     for (var j = 0; j < bs.length; j++) {
-      bs[j].setAttribute('aria-label', 'Музыка: ' + (lvl === 0 ? 'включена' : lvl === 1 ? 'тише' : 'выключена'));
+      bs[j].setAttribute('aria-label', 'Երաժշտություն՝ ' + (lvl === 0 ? 'միացված' : lvl === 1 ? 'ավելի հանգիստ' : 'անջատված'));
     }
   }
 

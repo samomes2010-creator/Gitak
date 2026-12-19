@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
+const STOCK = require('./stock');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -122,7 +123,13 @@ app.get('/api/quizzes', auth, (req, res) => {
     .map(q => ({ id: q.id, title: q.title, count: q.questions.length, updated: q.updated })));
 });
 
+app.get('/api/stock', auth, (req, res) => {
+  res.json(STOCK.map(z => ({ id: z.id, icon: z.icon, title: z.title, count: z.questions.length })));
+});
+
 app.get('/api/quizzes/:id', auth, (req, res) => {
+  const z = STOCK.find(x => x.id === req.params.id);
+  if (z) return res.json({ id: z.id, title: z.title, questions: z.questions });
   const q = db().quizzes[req.params.id];
   if (!q || q.uid !== req.uid) return res.status(404).json({ error: 'notfound' });
   res.json({ id: q.id, title: q.title, questions: q.questions });
@@ -160,7 +167,7 @@ app.delete('/api/quizzes/:id', auth, (req, res) => {
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
 const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2)$/i;
-const DENY = /^\/(server|store)\.js$/i;
+const DENY = /^\/(server|store|stock)\.js$/i;
 app.use((req, res, next) => {
   if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();
   next();

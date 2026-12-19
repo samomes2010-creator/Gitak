@@ -50,7 +50,8 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
     addQ: 'Ավելացնել հարց', delQ: 'Ջնջել հարցը', save: 'Պահպանել', back: 'Հետ', saved: 'Պահպանվեց',
     needTitle: 'Գրիր վիկտորինայի վերնագիրը', needQ: 'Ավելացրու գոնե մեկ հարց',
     bad: 'Լրացրու հարցի տեքստը և առնվազն 2 պատասխան (հարց {0})', badC: 'Ճիշտ պատասխանը դատարկ է (հարց {0})',
-    hint: 'Եթե պետք է միայն 2 պատասխան (օրինակ՝ ճիշտ/սխալ), թողեք վերջին դաշտերը դատարկ։', limit: 'Վիկտորինաների սահմանը լցված է'
+    hint: 'Եթե պետք է միայն 2 պատասխան (օրինակ՝ ճիշտ/սխալ), թողեք վերջին դաշտերը դատարկ։', limit: 'Վիկտորինաների սահմանը լցված է',
+    stock: 'Պատրաստի վիկտորինաներ', copy: 'Պատճենել իմ վիկտորինաներին', copied: 'Պատճենվեց'
   };
   function t(k) { var s = TXT[k] || k; for (var i = 1; i < arguments.length; i++) s = s.replace('{' + (i - 1) + '}', arguments[i]); return s; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -101,12 +102,14 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
   /* ---------- Список ---------- */
   function showList() {
     app.innerHTML = '<div class="top"><h1>' + t('title') + '</h1><span class="sp"></span><span>' + esc(me.name || me.email || '') + '</span><button class="x" id="lo">' + t('logout') + '</button></div>' +
-      '<div class="row"><h1 class="grow" style="font-size:26px">' + t('my') + '</h1><button class="g" id="nw">+ ' + t('newQ') + '</button></div><div id="list"></div>';
+      '<div class="row"><h1 class="grow" style="font-size:26px">' + t('my') + '</h1><button class="g" id="nw">+ ' + t('newQ') + '</button></div><div id="list"></div>' +
+      '<h1 style="font-size:26px;margin:30px 0 4px">' + t('stock') + '</h1><div id="stock"></div>';
     document.getElementById('lo').onclick = function () { api('POST', '/api/logout').then(logout); };
     document.getElementById('nw').onclick = function () { openEditor(null); };
     api('GET', '/api/quizzes').then(function (r) {
       if (r.status === 401) return logout();
       var list = Array.isArray(r.j) ? r.j : [];
+      loadStock();
       document.getElementById('list').innerHTML = list.length ? list.map(function (q) {
         return '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">' + esc(q.title) + '</h2><div class="muted">' + q.count + ' ' + t('qn') + '</div></div>' +
           '<button class="g" data-a="start" data-id="' + q.id + '">▶ ' + t('start') + '</button>' +
@@ -116,11 +119,30 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
     });
   }
 
+  function loadStock() {
+    api('GET', '/api/stock').then(function (r) {
+      var el = document.getElementById('stock'); if (!el || !Array.isArray(r.j)) return;
+      el.innerHTML = r.j.map(function (q) {
+        return '<div class="card"><div class="row"><div style="font-size:38px">' + q.icon + '</div><div class="grow"><h2 style="margin:0">' + esc(q.title) + '</h2><div class="muted">' + q.count + ' ' + t('qn') + '</div></div>' +
+          '<button class="g" data-a="start" data-id="' + q.id + '">▶ ' + t('start') + '</button>' +
+          '<button class="x" data-a="copy" data-id="' + q.id + '">' + t('copy') + '</button></div></div>';
+      }).join('');
+    });
+  }
+
   app.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a]'); if (!b) return;
     var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
     if (a === 'start') { sessionStorage.removeItem('gitak_room'); location.href = '/host?quiz=' + id; }
     else if (a === 'edit') openEditor(id);
+    else if (a === 'copy') {
+      api('GET', '/api/quizzes/' + id).then(function (r) {
+        if (r.status !== 200) return;
+        api('POST', '/api/quizzes', { title: r.j.title, questions: r.j.questions }).then(function (r2) {
+          if (r2.status === 200) { b.textContent = '✓ ' + t('copied'); setTimeout(showList, 700); }
+        });
+      });
+    }
     else if (a === 'del') { if (confirm(t('delAsk') + '?')) api('DELETE', '/api/quizzes/' + id).then(showList); }
     else if (a === 'dq') { readEditor(); ed.questions.splice(+id, 1); if (!ed.questions.length) ed.questions.push(blank()); showEditor(); }
     else if (a === 'addq') { readEditor(); ed.questions.push(blank()); showEditor(true); }

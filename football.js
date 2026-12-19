@@ -25,7 +25,7 @@
     var M_P = 5, M_PD = 9, M_B = 1;
     var TCOL = ['#ff4d6d', '#3a86ff'];
     var TDARK = ['#b5173a', '#1b4fb8'];
-    var TNAME = ['КРАСНЫЕ', 'СИНИЕ'];
+    var TNAME = ['ԿԱՐՄԻՐՆԵՐ', 'ԿԱՊՈՒՅՏՆԵՐ'];
     var CONF = ['#ff4d6d', '#ffb703', '#3ddc84', '#3a86ff', '#b05cff', '#fff'];
     var POSTS = [[XL, CY - GH / 2], [XL, CY + GH / 2], [XR, CY - GH / 2], [XR, CY + GH / 2]];
     var SC = 1280 / 1920;
@@ -145,7 +145,7 @@
       var list = players.slice();
       var n = list.length;
       if (n >= 3 && n % 2 === 1) {
-        list.push({ i: n, slot: -1, name: 'БОТ', color: '#9aa3b5', dark: '#5b6478', acc: 'antenna' });
+        list.push({ i: n, slot: -1, name: 'ԲՈՏ', color: '#9aa3b5', dark: '#5b6478', acc: 'antenna' });
       }
       teams = [[], []];
       ps = list.map(function (p) {
@@ -532,7 +532,7 @@
           var rk = E.rankTeams(realIds(matchWinner), realIds(1 - matchWinner));
           E.finish({
             icon: '🏆',
-            title: names + ' — ПОБЕДА!',
+            title: names + ' — ՀԱՂԹԱՆԱԿ!',
             text: TNAME[0] + ' ' + score[0] + ' : ' + score[1] + ' ' + TNAME[1],
             ranking: rk.ranking, places: rk.places
           });
@@ -649,15 +649,15 @@
       if (golden) {
         ctx.save();
         ctx.globalAlpha = 0.7 + Math.sin(E.time * 8) * 0.3;
-        E.text('ЗОЛОТОЙ', mx + mw / 2, y + 34, 32, '#ffd60a', { outline: 7 });
-        E.text('ГОЛ!', mx + mw / 2, y + 68, 36, '#ffd60a', { outline: 8 });
+        E.text('ՈՍԿԵ', mx + mw / 2, y + 34, 32, '#ffd60a', { outline: 7 });
+        E.text('ԳՈԼ!', mx + mw / 2, y + 68, 36, '#ffd60a', { outline: 8 });
         ctx.restore();
       } else {
         var s = Math.max(0, Math.ceil(timeLeft));
         var mm = Math.floor(s / 60), ss = s % 60;
         var low = s <= 10 && phase === 'play';
         E.text(mm + ':' + (ss < 10 ? '0' : '') + ss, mx + mw / 2, y + 42, 56, low ? '#ff6b6b' : '#fff', { outline: 9 });
-        E.text('ДО ' + GOALS + ' ГОЛОВ', mx + mw / 2, y + 78, 22, '#c9c0ff', { outline: 5 });
+        E.text('ՄԻՆՉԵՎ ' + GOALS + ' ԳՈԼ', mx + mw / 2, y + 78, 22, '#c9c0ff', { outline: 5 });
       }
     }
 
@@ -681,32 +681,32 @@
         a = pt < 1.9 ? 1 : Math.max(0, (2.2 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('ФУТБОЛ', CX, CY - 90, 190, '#ffd60a', pt);
-        E.text('ДО ' + GOALS + ' ГОЛОВ  ·  ' + (TIME / 60) + ' МИНУТЫ', CX, CY + 20, 50, '#fff', { outline: 10 });
+        E.banner('ՖՈՒՏԲՈԼ', CX, CY - 90, 190, '#ffd60a', pt);
+        E.text('ՄԻՆՉԵՎ ' + GOALS + ' ԳՈԼ  ·  ' + (TIME / 60) + ' ՐՈՊԵ', CX, CY + 20, 50, '#fff', { outline: 10 });
         E.text(teamNames(0), CX - 330, CY + 110, 34, TCOL[0], { outline: 8 });
-        E.text('ПРОТИВ', CX, CY + 110, 34, '#fff', { outline: 8 });
+        E.text('ԸՆԴԴԵՄ', CX, CY + 110, 34, '#fff', { outline: 8 });
         E.text(teamNames(1), CX + 330, CY + 110, 34, TCOL[1], { outline: 8 });
         ctx.restore();
-        E.text('ДЖОЙСТИК — ДВИЖЕНИЕ   ·   КНОПКА — РЫВОК (РЫВОК В МЯЧ = СИЛЬНЫЙ УДАР)', CX, 1040, 28, '#fff', { outline: 7 });
-        E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', CX, 1070, 22, '#fff', { outline: 6 });
+        E.text('ՋՈՅՍՏԻՔ — ՇԱՐԺՎԵԼ   ·   ԿՈՃԱԿ — ԹԱՓ (ԹԱՓ ԴԵՊԻ ԳՆԴԱԿ = ՈՒԺԵՂ ՀԱՐՎԱԾ)', CX, 1040, 28, '#fff', { outline: 7 });
+        E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', CX, 1070, 22, '#fff', { outline: 6 });
       } else if (phase === 'kick') {
-        E.banner(pt < 0.8 ? 'ГОТОВЬСЯ!' : 'ВНИМАНИЕ!', CX, CY - 150, 110, '#fff', pt % 0.8);
+        E.banner(pt < 0.8 ? 'ՊԱՏՐԱՍՏՎԻՐ!' : 'ՈՒՇԱԴՐՈՒԹՅՈՒՆ!', CX, CY - 150, 110, '#fff', pt % 0.8);
       } else if (phase === 'play' && pt < 0.9) {
         ctx.save();
         ctx.globalAlpha = pt < 0.6 ? 1 : Math.max(0, (0.9 - pt) / 0.3);
-        E.banner('ПОЕХАЛИ!', CX, CY - 150, 160, '#8dff6e', pt);
+        E.banner('ՍԿՍԵՆՔ!', CX, CY - 150, 160, '#8dff6e', pt);
         ctx.restore();
       } else if (phase === 'play' && golden && goldenT < 2.2) {
         ctx.save();
         ctx.globalAlpha = goldenT < 1.8 ? 1 : Math.max(0, (2.2 - goldenT) / 0.4);
-        E.banner('ЗОЛОТОЙ ГОЛ!', CX, CY - 150, 130, '#ffd60a', goldenT);
+        E.banner('ՈՍԿԵ ԳՈԼ!', CX, CY - 150, 130, '#ffd60a', goldenT);
         ctx.restore();
       } else if (phase === 'goal') {
-        E.banner('ГООООЛ!', CX, CY - 120, 210, TCOL[goalTeam], pt);
-        var who = goalBy ? (goalOwn ? 'АВТОГОЛ — ' + goalBy.p.name : goalBy.p.name) : TNAME[goalTeam];
+        E.banner('ԳՈՈՈՈԼ!', CX, CY - 120, 210, TCOL[goalTeam], pt);
+        var who = goalBy ? (goalOwn ? 'ԻՆՔՆԱԳՈԼ — ' + goalBy.p.name : goalBy.p.name) : TNAME[goalTeam];
         E.text(who, CX, CY + 30, 64, '#fff', { outline: 12 });
       } else if (phase === 'over') {
-        E.banner(teamNames(matchWinner) + ' — ПОБЕДА!', CX, CY - 80, 100, TCOL[matchWinner], pt);
+        E.banner(teamNames(matchWinner) + ' — ՀԱՂԹԱՆԱԿ!', CX, CY - 80, 100, TCOL[matchWinner], pt);
       }
     }
 
@@ -732,6 +732,6 @@
       drawBanners();
     }
 
-    return { actionLabel: 'РЫВОК', init: init, update: update, render: render };
+    return { actionLabel: 'ԹԱՓ', init: init, update: update, render: render };
   });
 })();

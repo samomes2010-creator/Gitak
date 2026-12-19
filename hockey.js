@@ -193,7 +193,7 @@
     function init(players) {
       var list = players.slice();
       if (list.length === 3) {
-        list.push({ i: 3, slot: -1, name: 'БОТ', color: '#9aa5b1', dark: '#5b6572', acc: 'antenna' });
+        list.push({ i: 3, slot: -1, name: 'ԲՈՏ', color: '#9aa5b1', dark: '#5b6572', acc: 'antenna' });
       }
       ps = list.map(function (p, k) { return mkPlayer(p, k % 2); });
       teams = [
@@ -599,8 +599,8 @@
           var rk = E.rankTeams(realIds(winnerTeam), realIds(1 - winnerTeam));
           E.finish({
             icon: '🏆',
-            title: names + (wt.members.length > 1 ? ' — ЧЕМПИОНЫ!' : ' — ЧЕМПИОН!'),
-            text: 'СЧЁТ  ' + teams[0].score + ' : ' + teams[1].score,
+            title: names + (wt.members.length > 1 ? ' — ՉԵՄՊԻՈՆՆԵՐ ԵՆ!' : ' — ՉԵՄՊԻՈՆ Է!'),
+            text: 'ՀԱՇԻՎ  ' + teams[0].score + ' : ' + teams[1].score,
             ranking: rk.ranking, places: rk.places
           });
         }
@@ -708,7 +708,7 @@
       /* часы */
       var left = Math.max(0, Math.ceil(TIME - clock));
       var mm = Math.floor(left / 60), ss = left % 60;
-      var str = ot ? 'ЗОЛОТОЙ ГОЛ' : mm + ':' + (ss < 10 ? '0' : '') + ss;
+      var str = ot ? 'ՈՍԿԵ ԳՈԼ' : mm + ':' + (ss < 10 ? '0' : '') + ss;
       var warn = !ot && left <= 10 && phase === 'play';
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,.25)';
@@ -718,7 +718,7 @@
       ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
       E.text(str, CX, y + 38, ot ? 34 : 50, warn && Math.sin(E.time * 10) > 0 ? '#ff3b3b' : '#2b1b6b', { outline: 0 });
       ctx.restore();
-      E.text('ДО ' + GOALS, CX, y + 104, 24, '#fff', { outline: 6 });
+      E.text('ՄԻՆՉԵՎ ' + GOALS, CX, y + 104, 24, '#fff', { outline: 6 });
     }
 
     function drawTags() {
@@ -741,35 +741,35 @@
         a = pt < 1.7 ? 1 : Math.max(0, (2.0 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('ХОККЕЙ!', CX, CY - 40, 190, '#ffd60a', pt);
-        E.text('ПЕРВЫЙ ДО ' + GOALS + ' ГОЛОВ', CX, CY + 80, 54, '#fff', { outline: 10 });
+        E.banner('ՀՈԿԵՅ!', CX, CY - 40, 190, '#ffd60a', pt);
+        E.text('ԽԱՂԸ ՄԻՆՉԵՎ ' + GOALS + ' ԳՈԼ', CX, CY + 80, 54, '#fff', { outline: 10 });
         if (ps.some(function (q) { return q.p.slot === -1; })) {
-          E.text('ТРЕТЬЕМУ ИГРОКУ ДОБАВЛЕН БОТ-НАПАРНИК', CX, CY + 140, 32, '#fff', { outline: 8 });
+          E.text('ԵՐՐՈՐԴ ԽԱՂԱՑՈՂԻՆ ԱՎԵԼԱՑՎԵԼ Է ԲՈՏ-ԶՈՒԳԸՆԿԵՐ', CX, CY + 140, 32, '#fff', { outline: 8 });
         }
         ctx.restore();
         if (kickNo === 1) {
-          E.text('ДЖОЙСТИК — ДВИЖЕНИЕ   ·   КНОПКА — РЫВОК (УДАР СИЛЬНЕЕ)', CX, 1034, 30, '#fff', { outline: 7 });
-          E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', CX, 1066, 24, '#fff', { outline: 6 });
+          E.text('ՋՈՅՍՏԻՔ — ՇԱՐԺՎԵԼ   ·   ԿՈՃԱԿ — ԹԱՓ (ՈՒԺԵՂ ՀԱՐՎԱԾ)', CX, 1034, 30, '#fff', { outline: 7 });
+          E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', CX, 1066, 24, '#fff', { outline: 6 });
         }
       } else if (phase === 'kick') {
         a = pt < 0.8 ? 1 : Math.max(0, (1.1 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('ГОТОВЬСЯ', CX, CY - 40, 120, '#fff', pt);
+        E.banner('ՊԱՏՐԱՍՏՎԻՐ', CX, CY - 40, 120, '#fff', pt);
         ctx.restore();
       } else if (phase === 'play' && pt < 0.9) {
         ctx.save();
         ctx.globalAlpha = pt < 0.6 ? 1 : Math.max(0, (0.9 - pt) / 0.3);
-        E.banner(ot ? 'ЗОЛОТОЙ ГОЛ!' : 'GO!', CX, CY - 40, ot ? 150 : 240, '#8dff6e', pt);
+        E.banner(ot ? 'ՈՍԿԵ ԳՈԼ!' : 'GO!', CX, CY - 40, ot ? 150 : 240, '#8dff6e', pt);
         ctx.restore();
       } else if (phase === 'goal' || phase === 'over') {
         if (matchOver) {
           var wt = teams[winnerTeam];
           var nm = wt.members.map(function (q) { return q.p.name; }).join(' + ');
-          E.banner(nm + (wt.members.length > 1 ? ' — ЧЕМПИОНЫ!' : ' — ЧЕМПИОН!'), CX, 330, wt.members.length > 1 ? 84 : 100, wt.members[0].p.color, pt);
+          E.banner(nm + (wt.members.length > 1 ? ' — ՉԵՄՊԻՈՆՆԵՐ ԵՆ!' : ' — ՉԵՄՊԻՈՆ Է!'), CX, 330, wt.members.length > 1 ? 84 : 100, wt.members[0].p.color, pt);
         } else if (scorer) {
-          E.banner('ГОЛ!', CX, 330, 200, '#ffe14d', pt);
-          E.text(scorer.p.name + ' забивает!', CX, 450, 54, '#fff', { outline: 10 });
+          E.banner('ԳՈԼ!', CX, 330, 200, '#ffe14d', pt);
+          E.text(scorer.p.name + ' ԳՈԼ Է ԽՓՈՒՄ!', CX, 450, 54, '#fff', { outline: 10 });
         }
       }
     }
@@ -807,7 +807,7 @@
       drawBanners();
     }
 
-    return { actionLabel: 'РЫВОК', init: init, update: update, render: render };
+    return { actionLabel: 'ԹԱՓ', init: init, update: update, render: render };
   });
 })();
 

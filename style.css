@@ -28,7 +28,7 @@ html, body {
 }
 
 body {
-  font-family: "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", "Noto Sans Armenian", Sylfaen, Mshtakan, Roboto, Arial, sans-serif;
   font-weight: 900;
   color: #fff;
   -webkit-user-select: none;

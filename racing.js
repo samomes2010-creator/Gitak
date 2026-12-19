@@ -511,7 +511,7 @@
             return q.place + '. ' + q.p.name + (q.finished ? ' ' + fmt(q.ft) : '');
           }).join('   ·   ');
           var rk = E.rankBy(order.map(function (q, k) { return { i: q.i, v: order.length - k }; }));
-          E.finish({ icon: '🏁', title: winner.p.name + ' — ПЕРВЫЙ!', text: lines, ranking: rk.ranking, places: rk.places });
+          E.finish({ icon: '🏁', title: winner.p.name + ' — ԱՌԱՋԻՆՆ Է!', text: lines, ranking: rk.ranking, places: rk.places });
         }
       }
     }
@@ -636,7 +636,7 @@
 
         E.text(q.p.name, x + 150, y + 28, 28, '#fff', { outline: 6 });
         var lap = clamp(Math.floor(q.prog / N) + 1, 1, LAPS);
-        E.text(q.finished ? 'ФИНИШ!' : 'КРУГ ' + lap + '/' + LAPS, x + 150, y + 58, 24, q.finished ? '#ffd60a' : '#fff', { outline: 6 });
+        E.text(q.finished ? 'ՖԻՆԻՇ!' : 'ՇՐՋԱՆ ' + lap + '/' + LAPS, x + 150, y + 58, 24, q.finished ? '#ffd60a' : '#fff', { outline: 6 });
 
         /* полоска нитро */
         var bx = x + 80, by = y + h - 14, bw = 140;
@@ -655,10 +655,10 @@
         ctx.save();
         ctx.globalAlpha = a;
         E.banner('RACING', 960, 590, 200, '#ffd60a', pt);
-        E.text(LAPS + ' КРУГА  ·  ЖЁЛТЫЕ ПЛИТЫ — УСКОРЕНИЕ', 960, 710, 46, '#fff', { outline: 10 });
+        E.text(LAPS + ' ՇՐՋԱՆ  ·  ԴԵՂԻՆ ՍԱԼԵՐԸ ԱՐԱԳԱՑՆՈՒՄ ԵՆ', 960, 710, 46, '#fff', { outline: 10 });
         ctx.restore();
-        E.text('ДЖОЙСТИК — РУЛЬ (КУДА ТЯНЕШЬ, ТУДА ЕДЕШЬ)   ·   КНОПКА — НИТРО', 960, 1040, 28, '#fff', { outline: 7 });
-        E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', 960, 1070, 22, '#fff', { outline: 6 });
+        E.text('ՋՈՅՍՏԻՔ — ՂԵԿ (ՈՒՐ ՔԱՇԵՍ, ԱՅՆՏԵՂ ԿԳՆԱՍ)   ·   ԿՈՃԱԿ — ՆԻՏՐՈ', 960, 1040, 28, '#fff', { outline: 7 });
+        E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', 960, 1070, 22, '#fff', { outline: 6 });
       } else if (phase === 'count') {
         var n = Math.max(1, 3 - Math.floor(pt));
         E.banner(String(n), 960, 600, 320, n === 1 ? '#8dff6e' : '#ffd60a', pt % 1);
@@ -671,17 +671,17 @@
         } else if (lastLapShown && lastLapT < 2.2) {
           ctx.save();
           ctx.globalAlpha = lastLapT < 1.8 ? 1 : Math.max(0, (2.2 - lastLapT) / 0.4);
-          E.banner('ПОСЛЕДНИЙ КРУГ!', 960, 600, 110, '#ffd60a', lastLapT);
+          E.banner('ՎԵՐՋԻՆ ՇՐՋԱՆ!', 960, 600, 110, '#ffd60a', lastLapT);
           ctx.restore();
         }
         if (firstDone && endT > 0 && finishedCount < cars.length) {
           ctx.save();
           ctx.globalAlpha = 0.7 + Math.sin(E.time * 8) * 0.3;
-          E.text('ФИНИШ ЧЕРЕЗ ' + Math.ceil(endT) + ' С!', 960, 150, 40, '#ff6b6b', { outline: 9 });
+          E.text('ՖԻՆԻՇ ' + Math.ceil(endT) + ' ՎՐԿ-ՈՒՄ!', 960, 150, 40, '#ff6b6b', { outline: 9 });
           ctx.restore();
         }
       } else if (phase === 'over' && winner) {
-        E.banner(winner.p.name + ' ПОБЕДИЛ!', 960, 600, 130, winner.p.color, pt);
+        E.banner(winner.p.name + ' ՀԱՂԹԵՑ!', 960, 600, 130, winner.p.color, pt);
       }
 
       /* таймер гонки */
@@ -707,6 +707,6 @@
       drawBanners();
     }
 
-    return { actionLabel: 'НИТРО', init: init, update: update, render: render };
+    return { actionLabel: 'ՆԻՏՐՈ', init: init, update: update, render: render };
   });
 })();

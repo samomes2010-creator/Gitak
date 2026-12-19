@@ -41,6 +41,7 @@
     ready: 'Պատրաստվեք',
     skipG: 'Բաց թողնել',
     miniRes: 'Մինի-խաղի արդյունքները',
+    noPts: 'Մինի-խաղը միավոր չի տալիս. միավորները միայն հարցերի համար են',
     topOk: 'Ամենաշատ ճիշտ պատասխաններ',
     topFast: 'Ամենաարագները',
     teamsTitle: 'Թիմերի հաշիվը',
@@ -73,7 +74,6 @@
     { id: 'football', icon: '⚽', name: 'Football', max: 4 },
     { id: 'racing', icon: '🏎️', name: 'Racing', max: 5 }
   ];
-  var BONUS = { 1: 600, 2: 400, 3: 250 };
 
   /* ---------- Состояние ---------- */
   var cfg = { teamSize: 4, secs: 20, every: 3, games: {} };
@@ -138,7 +138,7 @@
   function upsert(m) {
     var p = P[m.id];
     if (!p) {
-      p = P[m.id] = { id: m.id, pts: 0, ok: 0, asked: 0, askedQ: -1, tsum: 0, plays: 0, bonus: 0, team: -1,
+      p = P[m.id] = { id: m.id, pts: 0, ok: 0, asked: 0, askedQ: -1, tsum: 0, plays: 0, team: -1,
         c: { x: 0, y: 0, act: false, press: false }, inp: null, lastN: 0, panelN: 0, last: null };
       order.push(m.id);
       if (S.started && S.teams.length) {
@@ -204,7 +204,7 @@
     S.teams = [];
     if (size <= 1 || ids.length < 2) return;
     var k = Math.min(8, Math.max(1, Math.ceil(ids.length / size)));
-    for (var i = 0; i < k; i++) S.teams.push({ name: TEAMS[i].n, color: TEAMS[i].c, bonus: 0, plays: 0 });
+    for (var i = 0; i < k; i++) S.teams.push({ name: TEAMS[i].n, color: TEAMS[i].c, plays: 0 });
     shuffle(ids).forEach(function (id, i) { P[id].team = i % k; });
   }
 
@@ -214,11 +214,11 @@
         var ms = allPlayers().filter(function (p) { return p.team === i; });
         var sum = 0; ms.forEach(function (p) { sum += p.pts; });
         return { key: 't' + i, name: tm.name, color: tm.color, members: ms, ref: tm,
-          score: Math.round((ms.length ? sum / ms.length : 0) + tm.bonus) };
+          score: Math.round(ms.length ? sum / ms.length : 0) };
       });
     }
     return allPlayers().map(function (p) {
-      return { key: p.id, name: p.name, color: p.color, members: [p], ref: p, score: p.pts + p.bonus };
+      return { key: p.id, name: p.name, color: p.color, members: [p], ref: p, score: p.pts };
     });
   }
   function ranked() { return units().sort(function (a, b) { return b.score - a.score; }); }
@@ -496,9 +496,7 @@
     if (res && res.ranking) {
       res.ranking.forEach(function (idx, k) {
         var pt = S.mini.parts[idx]; if (!pt) return;
-        var place = res.places[k], b = BONUS[place] || 100;
-        pt.unit.ref.bonus = (pt.unit.ref.bonus || 0) + b;
-        rows.push({ place: place, name: pt.unit.name, color: pt.unit.color, bonus: b });
+        rows.push({ place: res.places[k], name: pt.unit.name, color: pt.unit.color });
       });
     }
     S.miniRes = rows;
@@ -511,8 +509,8 @@
         '<h2 class="t">' + S.mini.game.icon + ' ' + t('miniRes') + '</h2>' +
         '<div class="res" style="grid-template-columns:1fr 1fr">' +
           '<div class="card">' + (rows.length ? rows.map(function (r) {
-            return '<div class="lbrow"><div class="rk">' + r.place + '</div><div class="dot" style="background:' + r.color + '"></div><div class="nm">' + esc(r.name) + '</div><div class="sc">+' + r.bonus + '</div></div>';
-          }).join('') : '') + '</div>' +
+            return '<div class="lbrow"><div class="rk">' + r.place + '</div><div class="dot" style="background:' + r.color + '"></div><div class="nm">' + esc(r.name) + '</div></div>';
+          }).join('') : '') + '<div class="muted" style="font-size:30px;margin-top:10px">' + t('noPts') + '</div></div>' +
           '<div class="card"><h3 class="t">' + (S.teams.length ? t('teamScore') : t('leaders')) + '</h3>' + lbRows(rk, 8) + '</div>' +
         '</div>' +
         '<div class="row" style="justify-content:flex-end"><button class="kb" data-act="afterMini">' + t('next') + '</button></div>' +
@@ -667,7 +665,16 @@
     root.innerHTML = '<div class="qs intro"><div class="gn">' + t('loading') + '</div></div>';
     fetch('/api/quizzes/' + encodeURIComponent(quizId), { headers: { Authorization: 'Bearer ' + token } })
       .then(function (r) { if (r.status === 401) { location.href = '/teacher'; throw 0; } if (!r.ok) throw new Error('x'); return r.json(); })
-      .then(function (q) { quiz = q; connect(); })
+      .then(function (q) {
+        quiz = q;
+        quiz.questions.forEach(function (x) {
+          if (x.o.length < 3) return;
+          var idx = shuffle(x.o.map(function (_, i) { return i; }));
+          x.o = idx.map(function (i) { return x.o[i]; });
+          x.c = idx.indexOf(x.c);
+        });
+        connect();
+      })
       .catch(function (e) { if (e !== 0) root.innerHTML = '<div class="qs intro"><div class="gn">' + t('loadErr') + '</div><button class="kb" onclick="location.href=\'/teacher\'">' + t('exit') + '</button></div>'; });
   }
   boot();

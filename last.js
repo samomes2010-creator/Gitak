@@ -181,7 +181,7 @@
       /* арена сжимается в конце раунда */
       if (roundT > SHRINK_AT) {
         R = Math.max(RMIN, R0 - (roundT - SHRINK_AT) * (R0 - RMIN) / SHRINK_LEN);
-        if (!shrinkWarned) { shrinkWarned = true; setHint('АРЕНА СЖИМАЕТСЯ!'); }
+        if (!shrinkWarned) { shrinkWarned = true; setHint('ԱՐԵՆԱՆ ՆԵՂԱՆՈՒՄ Է!'); }
       }
 
       /* метеориты */
@@ -202,7 +202,7 @@
       if (!beam.on && roundT > 14) {
         beam.on = true; beam.warn = 1.3; beam.live = 0;
         beam.ang = Math.random() * TAU;
-        setHint('ЛУЧ! ПРЫГАЙ!');
+        setHint('ՃԱՌԱԳԱՅԹ! ԹՌԻՐ!');
         E.sfx('go');
       }
       if (beam.on) {
@@ -217,7 +217,7 @@
       /* ударная волна */
       if (!wave.on && wave.charge <= 0) {
         wave.cd -= dt;
-        if (wave.cd <= 0) { wave.charge = 0.9; setHint('ВОЛНА! ПРЫГАЙ!'); E.sfx('go'); }
+        if (wave.cd <= 0) { wave.charge = 0.9; setHint('ԱԼԻՔ! ԹՌԻՐ!'); E.sfx('go'); }
       }
       if (wave.charge > 0) {
         wave.charge -= dt;
@@ -457,7 +457,7 @@
           var sorted = ps.slice().sort(function (a, b) { return b.wins - a.wins; });
           var line = sorted.map(function (q) { return q.p.name + ' ' + q.wins; }).join('   ·   ');
           var rk = E.rankBy(ps.map(function (q) { return { i: q.i, v: q.wins * 10 + (q === champ ? 1 : 0) }; }));
-          E.finish({ icon: '👑', title: champ.p.name + ' — ПОБЕДИТЕЛЬ!', text: line, ranking: rk.ranking, places: rk.places });
+          E.finish({ icon: '👑', title: champ.p.name + ' — ՀԱՂԹՈՂ Է!', text: line, ranking: rk.ranking, places: rk.places });
         }
       }
 
@@ -661,7 +661,7 @@
       ctx.fillStyle = '#ffffff';
       E.rr(-110, -28, 220, 56, 28); ctx.fill();
       ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
-      E.text('РАУНД ' + round, 0, 2, 34, INK, { outline: 0 });
+      E.text('ՓՈՒԼ ' + round, 0, 2, 34, INK, { outline: 0 });
       ctx.restore();
 
       if (hint && phase === 'play') {
@@ -680,21 +680,21 @@
         a = pt < 1.6 ? 1 : Math.max(0, (1.9 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('ВЫЖИВИ!', CX, CY - 40, 190, '#ffd60a', pt);
-        E.text('ПОСЛЕДНИЙ НА НОГАХ ПОБЕЖДАЕТ РАУНД · ДО ' + WINS + ' ПОБЕД', CX, CY + 90, 40, '#fff', { outline: 9 });
+        E.banner('ԱՊՐԻՐ!', CX, CY - 40, 190, '#ffd60a', pt);
+        E.text('ՎԵՐՋԻՆ ՄՆԱՑԱԾԸ ՀԱՂԹՈՒՄ Է ՓՈՒԼԸ · ՄԻՆՉԵՎ ' + WINS + ' ՀԱՂԹԱՆԱԿ', CX, CY + 90, 40, '#fff', { outline: 9 });
         ctx.restore();
-        E.text('ДЖОЙСТИК — ДВИЖЕНИЕ   ·   КНОПКА — ПРЫЖОК (ЧЕРЕЗ ЛУЧ И ВОЛНЫ)', CX, 1010, 30, '#fff', { outline: 7 });
-        E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', CX, 1048, 24, '#fff', { outline: 6 });
+        E.text('ՋՈՅՍՏԻՔ — ՇԱՐԺՎԵԼ   ·   ԿՈՃԱԿ — ԹՌԻՉՔ (ՃԱՌԱԳԱՅԹԻ ԵՎ ԱԼԻՔՆԵՐԻ ՎԵՐՈՎ)', CX, 1010, 30, '#fff', { outline: 7 });
+        E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', CX, 1048, 24, '#fff', { outline: 6 });
       } else if (phase === 'play' && pt < 0.9) {
         ctx.save();
         ctx.globalAlpha = pt < 0.6 ? 1 : Math.max(0, (0.9 - pt) / 0.3);
         E.banner('GO!', CX, CY - 20, 260, '#8dff6e', pt);
         ctx.restore();
       } else if (phase === 'roundend' && pt > 0.5) {
-        var msg = winner ? winner.p.name + ' ВЫЖИЛ!' : 'НИКТО НЕ ВЫЖИЛ!';
+        var msg = winner ? winner.p.name + ' ԱՊՐԵՑ!' : 'ՈՉ ՈՔ ՉԱՊՐԵՑ!';
         E.banner(msg, CX, CY - 20, 110, winner ? winner.p.color : '#ffd60a', pt - 0.5);
       } else if (phase === 'end') {
-        E.banner(champ.p.name + ' — ЧЕМПИОН!', CX, 250, 110, champ.p.color, pt);
+        E.banner(champ.p.name + ' — ՉԵՄՊԻՈՆ Է!', CX, 250, 110, champ.p.color, pt);
       }
     }
 
@@ -718,6 +718,6 @@
       drawBanners();
     }
 
-    return { actionLabel: 'ПРЫЖОК', init: init, update: update, render: render };
+    return { actionLabel: 'ԹՌԻՉՔ', init: init, update: update, render: render };
   });
 })();

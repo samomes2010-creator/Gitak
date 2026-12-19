@@ -199,7 +199,7 @@
       var lose = Math.min(3, q.score);
       q.score -= lose;
       if (lose > 0) { spill(q, lose); addFloat(q.x, q.y - PR * 2.2, '-' + lose, '#ff4d4d'); }
-      else addFloat(q.x, q.y - PR * 2.2, 'БУМ!', '#ff4d4d');
+      else addFloat(q.x, q.y - PR * 2.2, 'ԲՈՒՄ!', '#ff4d4d');
       q.stun = 0.6; q.sq = 1;
       var dx = q.x - c.x, dy = q.y - c.y, d = Math.hypot(dx, dy) || 1;
       q.vx += dx / d * 560; q.vy += dy / d * 560;
@@ -465,7 +465,7 @@
           finished = true;
           var sorted = ps.slice().sort(function (a, b) { return b.score - a.score; });
           var line = sorted.map(function (q) { return q.p.name + ' ' + q.score; }).join('   ·   ');
-          var title = winners.length === 1 ? winners[0].p.name + ' — ПОБЕДИТЕЛЬ!' : 'НИЧЬЯ!';
+          var title = winners.length === 1 ? winners[0].p.name + ' — ՀԱՂԹՈՂ Է!' : 'ՈՉ-ՈՔԻ!';
           var rk = E.rankBy(ps.map(function (q) { return { i: q.i, v: q.score }; }));
           E.finish({ icon: '🏆', title: title, text: line, ranking: rk.ranking, places: rk.places });
         }
@@ -682,12 +682,12 @@
         a = pt < 1.5 ? 1 : Math.max(0, (1.8 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('МОНЕТЫ!', CX, CY - 40, 190, '#ffd60a', pt);
-        E.text('У КОГО БОЛЬШЕ ЗА ' + TIME + ' СЕКУНД — ТОТ ПОБЕДИЛ', CX, CY + 90, 48, '#fff', { outline: 10 });
+        E.banner('ՄԵՏԱՂԱԴՐԱՄՆԵՐ!', CX, CY - 40, 190, '#ffd60a', pt);
+        E.text('' + TIME + ' ՎԱՅՐԿՅԱՆՈՒՄ ՈՎ ԱՎԵԼԻ ՇԱՏ ՀԱՎԱՔԻ, ՆԱ ԿՀԱՂԹԻ', CX, CY + 90, 48, '#fff', { outline: 10 });
         ctx.restore();
-        E.text('ДЖОЙСТИК — ДВИЖЕНИЕ   ·   КНОПКА — РЫВОК (ВЫБИВАЕТ МОНЕТЫ)', CX, 940, 30, '#fff', { outline: 7 });
-        E.text('БОМБЫ ОТНИМАЮТ МОНЕТЫ   ·   ЗОЛОТАЯ МОНЕТА = 5', CX, 976, 26, '#fff', { outline: 6 });
-        E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', CX, 1010, 24, '#fff', { outline: 6 });
+        E.text('ՋՈՅՍՏԻՔ — ՇԱՐԺՎԵԼ   ·   ԿՈՃԱԿ — ԹԱՓ (ԱՅԼԵՐԻՑ ՄԵՏԱՂԱԴՐԱՄՆԵՐ ԱՌՆԵԼՈՒ ՀԱՄԱՐ)', CX, 940, 30, '#fff', { outline: 7 });
+        E.text('ՌՈՒՄԲԵՐԸ ՄԵՏԱՂԱԴՐԱՄՆԵՐ ԵՆ ՎԵՐՑՆՈՒՄ   ·   ՈՍԿԵ ՄԵՏԱՂԱԴՐԱՄ = 5', CX, 976, 26, '#fff', { outline: 6 });
+        E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', CX, 1010, 24, '#fff', { outline: 6 });
       } else if (phase === 'play' && pt < 0.9) {
         ctx.save();
         ctx.globalAlpha = pt < 0.6 ? 1 : Math.max(0, (0.9 - pt) / 0.3);
@@ -695,10 +695,10 @@
         ctx.restore();
       } else if (phase === 'end') {
         if (pt < 1.3) {
-          E.banner('ВРЕМЯ!', CX, CY - 20, 230, '#ff6b6b', pt);
+          E.banner('ԺԱՄԱՆԱԿ!', CX, CY - 20, 230, '#ff6b6b', pt);
         } else {
           var one = winners.length === 1;
-          var msg = one ? winners[0].p.name + ' ПОБЕДИЛ!' : 'НИЧЬЯ!';
+          var msg = one ? winners[0].p.name + ' ՀԱՂԹԵՑ!' : 'ՈՉ-ՈՔԻ!';
           E.banner(msg, CX, 250, 110, one ? winners[0].p.color : '#ffd60a', pt - 1.3);
         }
       }
@@ -724,6 +724,6 @@
       drawBanners();
     }
 
-    return { actionLabel: 'РЫВОК', init: init, update: update, render: render };
+    return { actionLabel: 'ԹԱՓ', init: init, update: update, render: render };
   });
 })();

@@ -391,7 +391,7 @@
           finished = true;
           var score = ps.map(function (q) { return q.p.name + ' ' + q.wins; }).join('   ·   ');
           var rk = E.rankBy(ps.map(function (q) { return { i: q.i, v: q.wins * 10 + (q === winner ? 1 : 0) }; }));
-          E.finish({ icon: '🏆', title: winner.p.name + ' — ЧЕМПИОН!', text: score, ranking: rk.ranking, places: rk.places });
+          E.finish({ icon: '🏆', title: winner.p.name + ' — ՉԵՄՊԻՈՆ Է!', text: score, ranking: rk.ranking, places: rk.places });
         }
       }
     }
@@ -548,12 +548,12 @@
         a = pt < 1.5 ? 1 : Math.max(0, (1.8 - pt) / 0.3);
         ctx.save();
         ctx.globalAlpha = a;
-        E.banner('РАУНД ' + round, CX, CY - 20, 190, '#ffd60a', pt);
-        E.text('ПЛИТЫ ПАДАЮТ — НЕ СТОЙ НА МЕСТЕ!', CX, CY + 110, 50, '#fff', { outline: 10 });
+        E.banner('ՓՈՒԼ ' + round, CX, CY - 20, 190, '#ffd60a', pt);
+        E.text('ՍԱԼԵՐԸ ԿՈՐԾԱՆՎՈՒՄ ԵՆ — ՄԻ ՄՆԱ ՏԵՂՈՒՄ!', CX, CY + 110, 50, '#fff', { outline: 10 });
         ctx.restore();
         if (round === 1) {
-          E.text('ДЖОЙСТИК — ДВИЖЕНИЕ   ·   КНОПКА — ПРЫЖОК', CX, 1052, 30, '#fff', { outline: 7 });
-          E.text('КЛАВИАТУРА: P1 — WASD + ПРОБЕЛ   ·   P2 — СТРЕЛКИ + ENTER', CX, 1078 - 4, 22, '#fff', { outline: 6 });
+          E.text('ՋՈՅՍՏԻՔ — ՇԱՐԺՎԵԼ   ·   ԿՈՃԱԿ — ԹՌԻՉՔ', CX, 1052, 30, '#fff', { outline: 7 });
+          E.text('ՍՏԵՂՆԱՇԱՐ՝ P1 — WASD + ՏԱՐԱԾՔ   ·   P2 — ՍԼԱՔՆԵՐ + ENTER', CX, 1078 - 4, 22, '#fff', { outline: 6 });
         }
       } else if (phase === 'play' && pt < 0.9) {
         ctx.save();
@@ -561,7 +561,7 @@
         E.banner('GO!', CX, CY - 20, 260, '#8dff6e', pt);
         ctx.restore();
       } else if ((phase === 'end' || phase === 'over') && winner) {
-        var msg = winner.p.name + (matchOver ? ' — ЧЕМПИОН!' : ' ВЫИГРАЛ РАУНД!');
+        var msg = winner.p.name + (matchOver ? ' — ՉԵՄՊԻՈՆ Է!' : ' ՀԱՂԹԵՑ ՓՈՒԼԸ!');
         E.banner(msg, CX, 150, matchOver ? 110 : 96, winner.p.color, pt);
       }
     }
@@ -588,6 +588,6 @@
       drawBanners();
     }
 
-    return { actionLabel: 'ПРЫЖОК', init: init, update: update, render: render };
+    return { actionLabel: 'ԹՌԻՉՔ', init: init, update: update, render: render };
   });
 })();
