@@ -41,6 +41,16 @@
     ready: 'Պատրաստվեք',
     skipG: 'Բաց թողնել',
     miniRes: 'Մինի-խաղի արդյունքները',
+    modeT: 'Խաղի ռեժիմ',
+    m_classic: 'Դասական', m_speed: 'Արագություն', m_risk: 'Ռիսկ', m_last: 'Վերջին մնացողը',
+    d_classic: 'Միավորներ՝ ճիշտ և արագ պատասխանների համար',
+    d_speed: 'Ընդամենը 8 վայրկյան. որքան արագ, այնքան շատ միավոր',
+    d_risk: 'Ամեն հարցից առաջ ընտրիր ռիսկը. ճիշտ՝ ավելի շատ, սխալ՝ կորցնում ես',
+    d_last: 'Ամեն հարցից հետո վերջինները դուրս են մնում. հաղթում է վերջին մնացողը',
+    stakeT: 'Ընտրիր ռիսկը', stakeCnt: 'Ընտրել են՝ {0}/{1}',
+    sSafe: 'Անվտանգ ×1', sRisk: 'Ռիսկ ×2', sAll: 'Ամեն ինչ ×3',
+    sSafeD: 'սխալի դեպքում ոչինչ չես կորցնում', sRiskD: 'ճիշտ՝ կրկնակի, սխալ՝ −300', sAllD: 'ճիշտ՝ եռակի, սխալ՝ −600',
+    outN: 'Դուրս մնացին՝ {0}', alive: 'Մնացել են՝ {0}', champ: 'Հաղթող',
     noPts: 'Մինի-խաղը միավոր չի տալիս. միավորները միայն հարցերի համար են',
     topOk: 'Ամենաշատ ճիշտ պատասխաններ',
     topFast: 'Ամենաարագները',
@@ -76,7 +86,9 @@
   ];
 
   /* ---------- Состояние ---------- */
-  var cfg = { teamSize: 4, secs: 20, every: 3, games: {} };
+  var cfg = { teamSize: 4, secs: 20, every: 3, mode: 'classic', games: {} };
+  var MODES = [{ id: 'classic', icon: '🎯' }, { id: 'speed', icon: '⚡' }, { id: 'risk', icon: '🎲' }, { id: 'last', icon: '👑' }];
+  var RISK = [{ m: 1, pen: 0 }, { m: 2, pen: 300 }, { m: 3, pen: 600 }];
   GAMES.forEach(function (g) { cfg.games[g.id] = true; });
   var S = { phase: 'load', started: false, teams: [], qi: 0, answers: {}, qStart: 0, lim: 20, timer: 0,
     counts: [], bag: [], pad: [], mini: null, endTab: 'res', cd: 0, panelSince: 0, miniRes: null };
@@ -141,6 +153,7 @@
       p = P[m.id] = { id: m.id, pts: 0, ok: 0, asked: 0, askedQ: -1, tsum: 0, plays: 0, team: -1,
         c: { x: 0, y: 0, act: false, press: false }, inp: null, lastN: 0, panelN: 0, last: null };
       order.push(m.id);
+      if (S.started && cfg.mode === 'last') { p.out = true; p.outRound = 0; }
       if (S.started && S.teams.length) {
         var cnt = S.teams.map(function () { return 0; });
         allPlayers().forEach(function (q) { if (q.team >= 0 && q !== p) cnt[q.team]++; });
@@ -169,6 +182,8 @@
       p.inp = { x: m.x, y: m.y, a: m.a, n: m.n };
     } else if (m.k === 'ans') {
       handleAnswer(m.id, m.q, m.a);
+    } else if (m.k === 'stk') {
+      handleStake(m.id, m.v);
     }
   }
 
@@ -180,6 +195,12 @@
   function syncPhone(id) {
     var p = P[id]; if (!p) return;
     if (S.phase === 'lobby' || S.phase === 'load') { sendTo(id, { s: 'lobby', team: teamInfo(p) }); return; }
+    if (p.out && S.phase !== 'end') { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
+    if (S.phase === 'stake') {
+      if (S.stake[id]) sendTo(id, { s: 'wait' });
+      else sendTo(id, { s: 'stake', i: S.qi, n: quiz.questions.length, lim: Math.max(1, S.sCd), total: p.pts });
+      return;
+    }
     if (S.phase === 'q' && p.askedQ === S.qi) {
       if (S.answers[id]) { sendTo(id, { s: 'wait' }); return; }
       var q = quiz.questions[S.qi];
@@ -199,7 +220,7 @@
   /* ---------- Команды и счёт ---------- */
   function assignTeams() {
     var ids = order.slice();
-    var size = cfg.teamSize;
+    var size = cfg.mode === 'last' ? 1 : cfg.teamSize;
     allPlayers().forEach(function (p) { p.team = -1; });
     S.teams = [];
     if (size <= 1 || ids.length < 2) return;
@@ -218,10 +239,14 @@
       });
     }
     return allPlayers().map(function (p) {
-      return { key: p.id, name: p.name, color: p.color, members: [p], ref: p, score: p.pts };
+      return { key: p.id, name: p.name, color: p.color, members: [p], ref: p, score: p.pts,
+        sk: cfg.mode === 'last' ? (p.out ? (p.outRound || 0) * 1e5 + p.pts : 1e9 + p.pts) : p.pts };
     });
   }
-  function ranked() { return units().sort(function (a, b) { return b.score - a.score; }); }
+  function skey(u) { return u.sk !== undefined ? u.sk : u.score; }
+  function ranked() { return units().sort(function (a, b) { return skey(b) - skey(a); }); }
+  function aliveCount() { return allPlayers().filter(function (p) { return !p.out; }).length; }
+  function idleMsg(p) { return p.out ? { s: 'out', alive: aliveCount() } : { s: 'wait', team: teamInfo(p) }; }
   function unitKey(p) { return S.teams.length ? 't' + p.team : p.id; }
   function unitInfo(p, rk) {
     for (var i = 0; i < rk.length; i++) {
@@ -248,8 +273,8 @@
         '<div class="lob">' +
           '<div><div class="qrbox">' + qrHTML + '</div><div class="code">' + roomCode + '</div><div class="link">' + esc(link) + '</div></div>' +
           '<div style="display:flex;flex-direction:column;gap:20px;min-height:0">' +
-            '<div class="card"><h3 class="t">' + t('players') + ' <span id="pcnt"></span></h3><div class="players" id="plist" style="max-height:240px"></div></div>' +
-            '<div class="card"><div class="cfg" id="cfg"></div><div class="games" id="gtog" style="margin-top:16px"></div></div>' +
+            '<div class="card"><h3 class="t">' + t('players') + ' <span id="pcnt"></span></h3><div class="players" id="plist" style="max-height:190px"></div></div>' +
+            '<div class="card"><div class="games" id="mtog"></div><div class="muted" id="mdesc" style="font-size:26px;margin:8px 0 12px"></div><div class="cfg" id="cfg"></div><div class="games" id="gtog" style="margin-top:16px"></div></div>' +
             '<div class="row"><div class="muted grow" id="tinfo" style="font-size:30px"></div><button class="kb" data-act="start" id="startbtn">' + t('start') + '</button></div>' +
           '</div>' +
         '</div>' +
@@ -265,14 +290,18 @@
       return '<div class="chip' + (p.on ? '' : ' off') + '"><button class="x" data-act="kick" data-id="' + p.id + '">×</button>' +
         '<div class="av">' + GK.blobHTML(p, 62) + '</div><div class="nm">' + esc(p.name) + '</div></div>';
     }).join('');
+    $id('mtog').innerHTML = MODES.map(function (m) {
+      return '<button class="gt' + (cfg.mode === m.id ? '' : ' off') + '" data-act="mode" data-id="' + m.id + '">' + m.icon + ' ' + t('m_' + m.id) + '</button>';
+    }).join('');
+    $id('mdesc').textContent = t('d_' + cfg.mode);
     $id('cfg').innerHTML =
-      stepper('teamSize', t('teamSize'), cfg.teamSize) +
-      stepper('secs', t('secs'), cfg.secs) +
+      (cfg.mode === 'last' ? '' : stepper('teamSize', t('teamSize'), cfg.teamSize)) +
+      (cfg.mode === 'speed' ? '' : stepper('secs', t('secs'), cfg.secs)) +
       stepper('every', t('every'), cfg.every || t('offv'));
     $id('gtog').innerHTML = GAMES.filter(function (g) { return window.PartyGame && PartyGame.has(g.id); }).map(function (g) {
       return '<button class="gt' + (cfg.games[g.id] ? '' : ' off') + '" data-act="gt" data-id="' + g.id + '">' + g.icon + ' ' + g.name + '</button>';
     }).join('');
-    var n = ps.length, k = cfg.teamSize <= 1 ? 0 : Math.min(8, Math.max(1, Math.ceil(n / cfg.teamSize)));
+    var n = ps.length, k = (cfg.teamSize <= 1 || cfg.mode === 'last') ? 0 : Math.min(8, Math.max(1, Math.ceil(n / cfg.teamSize)));
     var info = k ? t('teamsN', k) : t('solo');
     if (cfg.every > 0 && k === 1) info += ' · ' + t('needTeams');
     $id('tinfo').textContent = info;
@@ -286,21 +315,26 @@
 
   function startGame() {
     if (!order.length || !quiz) return;
-    S.lim = cfg.secs;
+    S.lim = cfg.mode === 'speed' ? 8 : cfg.secs;
     assignTeams();
-    S.started = true; S.qi = 0; S.bag = [];
+    S.started = true; S.qi = 0; S.bag = []; S.n0 = order.length; S.outNow = [];
+    allPlayers().forEach(function (p) { p.out = false; p.outRound = 0; p.stake = 0; });
     order.forEach(function (id) { sendTo(id, { s: 'team', team: teamInfo(P[id]) }); });
-    askQuestion();
+    beginQuestion();
   }
 
   function askQuestion() {
     var q = quiz.questions[S.qi];
     S.phase = 'q'; S.answers = {}; S.qStart = performance.now();
-    order.forEach(function (id) { var p = P[id]; p.askedQ = S.qi; p.asked++; p.last = null; });
-    sendAll({ s: 'q', i: S.qi, n: quiz.questions.length, text: q.q, o: q.o, lim: S.lim });
+    order.forEach(function (id) {
+      var p = P[id];
+      if (p.out) { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
+      p.askedQ = S.qi; p.asked++; p.last = null;
+      sendTo(id, { s: 'q', i: S.qi, n: quiz.questions.length, text: q.q, o: q.o, lim: S.lim });
+    });
     root.innerHTML =
       '<div class="qs">' +
-        '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.questions.length) + '</div><div class="qtime" id="qt">' + S.lim + '</div></div>' +
+        '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.questions.length) + (cfg.mode !== 'classic' ? ' · ' + t('m_' + cfg.mode) : '') + '</div><div class="qtime" id="qt">' + S.lim + '</div></div>' +
         '<div class="bar"><i id="qbar"></i></div>' +
         '<div class="qtext' + (q.q.length > 90 ? ' long' : '') + '">' + esc(q.q) + '</div>' +
         '<div class="opts">' + q.o.map(function (o, j) {
@@ -355,20 +389,28 @@
     S.counts = q.o.map(function () { return 0; });
     allPlayers().forEach(function (p) {
       if (p.askedQ !== S.qi) return;
-      var a = S.answers[p.id], ok = false, pts = 0;
+      var a = S.answers[p.id], ok = false, pts = 0, rs = cfg.mode === 'risk' ? RISK[p.stake || 0] : RISK[0];
       if (a) {
         S.counts[a.a]++;
-        if (a.a === q.c) { ok = true; pts = Math.round(1000 * (1 - Math.min(1, a.t / S.lim) / 2)); }
+        if (a.a === q.c) {
+          ok = true;
+          var frac = Math.min(1, a.t / S.lim);
+          pts = cfg.mode === 'speed' ? Math.max(100, Math.round(1000 * (1 - frac))) : Math.round(1000 * (1 - frac / 2));
+          pts *= rs.m;
+        }
       }
       if (ok) { p.ok++; p.tsum += a.t; }
-      p.pts += pts;
-      p.last = { q: S.qi, ok: ok, pts: pts, answered: !!a };
+      var before = p.pts;
+      p.pts = Math.max(0, before + (ok ? pts : -rs.pen));
+      p.last = { q: S.qi, ok: ok, pts: p.pts - before, answered: !!a, stake: cfg.mode === 'risk' ? (p.stake || 0) : 0 };
     });
+    S.outNow = [];
+    if (cfg.mode === 'last') eliminate();
     var rk = ranked();
     order.forEach(function (id) {
       var p = P[id];
       if (p.askedQ !== S.qi) { sendTo(id, { s: 'wait' }); return; }
-      sendTo(id, { s: 'r', ok: p.last.ok, pts: p.last.pts, answered: p.last.answered, total: p.pts, correct: q.c, u: unitInfo(p, rk) });
+      sendTo(id, { s: 'r', ok: p.last.ok, pts: p.last.pts, answered: p.last.answered, total: p.pts, correct: q.c, u: unitInfo(p, rk), st: p.last.stake, out: !!p.out, alive: aliveCount() });
     });
     renderResult(q, rk);
   }
@@ -390,7 +432,8 @@
           '<div class="opts">' + q.o.map(function (o, j) {
             return '<div class="opt o' + j + (j === q.c ? ' good' : ' dim') + '"><div class="let">' + LET[j] + '</div><div class="tx">' + esc(o) + '</div><div class="cnt">' + S.counts[j] + '</div></div>';
           }).join('') + '</div>' +
-          '<div class="card" style="overflow:hidden"><h3 class="t">' + (S.teams.length ? t('teamScore') : t('leaders')) + '</h3>' + lbRows(rk, 8) + '</div>' +
+          '<div class="card" style="overflow:hidden"><h3 class="t">' + (S.teams.length ? t('teamScore') : t('leaders')) + '</h3>' + lbRows(rk, 8) +
+            (cfg.mode === 'last' ? '<div class="muted" style="font-size:30px;margin-top:8px">' + t('alive', aliveCount()) + (S.outNow.length ? '<br>💀 ' + t('outN', S.outNow.map(function (x) { return esc(x.name); }).join(', ')) : '') + '</div>' : '') + '</div>' +
         '</div>' +
         '<div class="row" style="justify-content:flex-end"><button class="kb" data-act="next">' + (last ? t('results') : t('next')) + '</button></div>' +
       '</div>';
@@ -398,9 +441,73 @@
 
   function afterResult() {
     if (S.qi + 1 >= quiz.questions.length) { showEnd(); return; }
+    if (cfg.mode === 'last' && S.n0 > 1 && aliveCount() <= 1) { showEnd(); return; }
     S.qi++;
     if (cfg.every > 0 && S.qi % cfg.every === 0 && startMini()) return;
+    beginQuestion();
+  }
+
+  /* ---------- Режимы: ставка и выбывание ---------- */
+  function beginQuestion() {
+    if (cfg.mode === 'risk') startStake(); else askQuestion();
+  }
+
+  function startStake() {
+    S.phase = 'stake'; S.stake = {}; S.sCd = 6;
+    allPlayers().forEach(function (p) { p.stake = 0; });
+    order.forEach(function (id) {
+      var p = P[id];
+      if (p.out) { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
+      sendTo(id, { s: 'stake', i: S.qi, n: quiz.questions.length, lim: S.sCd, total: p.pts });
+    });
+    root.innerHTML =
+      '<div class="qs intro">' +
+        '<div class="muted" style="font-size:44px">' + t('q', S.qi + 1, quiz.questions.length) + '</div>' +
+        '<div class="gn">🎲 ' + t('stakeT') + '</div>' +
+        '<div class="cd" id="scd">' + S.sCd + '</div><div id="scnt" style="font-size:38px"></div>' +
+        '<div class="vs">' + [['sSafe', 'sSafeD'], ['sRisk', 'sRiskD'], ['sAll', 'sAllD']].map(function (x) {
+          return '<div class="card" style="min-width:420px"><div style="font-size:48px">' + t(x[0]) + '</div><div class="muted" style="font-size:28px">' + t(x[1]) + '</div></div>';
+        }).join('') + '</div>' +
+      '</div>';
+    updateStake();
+    clearInterval(S.timer);
+    S.timer = setInterval(function () {
+      S.sCd--;
+      var el = $id('scd'); if (el) el.textContent = Math.max(0, S.sCd);
+      if (S.sCd <= 0) endStake();
+    }, 1000);
+  }
+
+  function stakers() { return allPlayers().filter(function (p) { return p.on && !p.out; }); }
+  function updateStake() {
+    var el = $id('scnt'); if (!el) return;
+    var on = stakers();
+    el.textContent = t('stakeCnt', on.filter(function (p) { return S.stake[p.id]; }).length, on.length);
+  }
+  function handleStake(id, v) {
+    var p = P[id];
+    if (!p || S.phase !== 'stake' || p.out || S.stake[id] || !(v >= 0 && v <= 2)) return;
+    p.stake = v; S.stake[id] = 1;
+    updateStake();
+    var on = stakers();
+    if (on.length && on.every(function (x) { return S.stake[x.id]; })) endStake();
+  }
+  function endStake() {
+    if (S.phase !== 'stake') return;
+    clearInterval(S.timer);
     askQuestion();
+  }
+
+  function eliminate() {
+    var act = allPlayers().filter(function (p) { return !p.out && p.askedQ === S.qi; });
+    var Q = quiz.questions.length;
+    var keep = Math.max(1, Math.ceil(S.n0 * (Q - (S.qi + 1)) / Q));
+    if (act.length <= keep) return;
+    act.sort(function (a, b) {
+      var ta = S.answers[a.id] ? S.answers[a.id].t : 99, tb = S.answers[b.id] ? S.answers[b.id].t : 99;
+      return b.pts - a.pts || ta - tb;
+    });
+    act.slice(keep).forEach(function (p) { p.out = true; p.outRound = S.qi + 1; S.outNow.push(p); });
   }
 
   /* ---------- Мини-игра ---------- */
@@ -412,11 +519,11 @@
   }
 
   function pickParticipants(max) {
-    var us = shuffle(units().filter(function (u) { return u.members.some(function (m) { return m.on; }); }));
+    var us = shuffle(units().filter(function (u) { return u.members.some(function (m) { return m.on && !m.out; }); }));
     if (us.length < 2) return [];
     us.sort(function (a, b) { return (a.ref.plays || 0) - (b.ref.plays || 0); });
     return us.slice(0, max).map(function (u) {
-      var ms = shuffle(u.members.filter(function (m) { return m.on; }));
+      var ms = shuffle(u.members.filter(function (m) { return m.on && !m.out; }));
       ms.sort(function (a, b) { return a.plays - b.plays; });
       return { unit: u, player: ms[0] };
     });
@@ -501,7 +608,7 @@
     }
     S.miniRes = rows;
     S.pad = [];
-    order.forEach(function (id) { sendTo(id, { s: 'wait', team: teamInfo(P[id]) }); });
+    order.forEach(function (id) { sendTo(id, idleMsg(P[id])); });
     try { if (window.PartyMusic) PartyMusic.play('menu'); } catch (e) { /* ignore */ }
     var rk = ranked();
     root.innerHTML =
@@ -533,7 +640,9 @@
 
   function endMsg(p) {
     var rk = ranked(), ok = byOk();
-    return { s: 'end', ok: p.ok, asked: p.asked, pct: pct(p), pts: p.pts, place: ok.indexOf(p) + 1, u: unitInfo(p, rk) };
+    var place = ok.indexOf(p) + 1;
+    if (cfg.mode === 'last' && !S.teams.length) { place = rk.findIndex(function (u) { return u.key === p.id; }) + 1; }
+    return { s: 'end', ok: p.ok, asked: p.asked, pct: pct(p), pts: p.pts, place: place, u: unitInfo(p, rk), win: cfg.mode === 'last' && S.n0 > 1 && place === 1 };
   }
 
   function showEnd() {
@@ -604,11 +713,12 @@
       updateLobby();
     }
     else if (act === 'gt') { cfg.games[id] = !cfg.games[id]; updateLobby(); }
+    else if (act === 'mode') { cfg.mode = id; updateLobby(); }
     else if (act === 'start') startGame();
     else if (act === 'skip') endQuestion();
     else if (act === 'next') afterResult();
     else if (act === 'skipg') { clearInterval(S.timer); S.phase = 'mini'; finishMini(null); }
-    else if (act === 'afterMini') askQuestion();
+    else if (act === 'afterMini') beginQuestion();
     else if (act === 'tab') { S.endTab = id; renderEnd(); }
     else if (act === 'csv') downloadCSV();
     else if (act === 'again') location.reload();
@@ -618,7 +728,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (S.phase === 'res') afterResult();
-    else if (S.phase === 'miniRes') askQuestion();
+    else if (S.phase === 'miniRes') beginQuestion();
   });
 
   /* ---------- Джойстики телефонов для движка ---------- */
@@ -667,11 +777,17 @@
       .then(function (r) { if (r.status === 401) { location.href = '/teacher'; throw 0; } if (!r.ok) throw new Error('x'); return r.json(); })
       .then(function (q) {
         quiz = q;
+        /* Верный ответ каждый раз встаёт на случайное место, причём позиции распределены равномерно (без серий Բ Բ Բ) */
+        var bags = {};
         quiz.questions.forEach(function (x) {
-          if (x.o.length < 3) return;
-          var idx = shuffle(x.o.map(function (_, i) { return i; }));
-          x.o = idx.map(function (i) { return x.o[i]; });
-          x.c = idx.indexOf(x.c);
+          var k = x.o.length;
+          if (k < 3) return;
+          if (!bags[k] || !bags[k].length) { bags[k] = []; for (var i = 0; i < k; i++) bags[k].push(i); shuffle(bags[k]); }
+          var target = bags[k].pop();
+          var right = x.o[x.c];
+          var rest = shuffle(x.o.filter(function (_, i) { return i !== x.c; }));
+          rest.splice(target, 0, right);
+          x.o = rest; x.c = target;
         });
         connect();
       })

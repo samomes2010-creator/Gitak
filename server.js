@@ -269,6 +269,8 @@ function handle(ws, m) {
       send(room.host, { t: 'p', k: 'in', id: ws.pid, x: num(m.x, -1, 1), y: num(m.y, -1, 1), a: m.a ? 1 : 0, n: num(m.n, 0, 1e9) | 0 });
     } else if (m.t === 'ans') {
       send(room.host, { t: 'p', k: 'ans', id: ws.pid, q: num(m.q, 0, 999) | 0, a: num(m.a, 0, 3) | 0 });
+    } else if (m.t === 'stk') {
+      send(room.host, { t: 'p', k: 'stk', id: ws.pid, v: num(m.v, 0, 2) | 0 });
     } else if (m.t === 'bye') {
       room.phones.delete(ws.pid);
       send(room.host, { t: 'p', k: 'leave', id: ws.pid });

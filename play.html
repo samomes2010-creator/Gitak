@@ -83,7 +83,10 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     ready: 'Պատրաստվիր, դու խաղում ես՝', watch: 'Նայիր էկրանին', watchSub: 'Քո թիմը խաղում է',
     padHint: 'Ձախ՝ շարժվել, աջ՝ գործողություն',
     end: 'Խաղն ավարտվեց', correctN: 'Ճիշտ պատասխաններ', closed: 'Խաղն ավարտվեց', kicked: 'Քեզ հեռացրել են խաղից',
-    again: 'Նոր խաղ', hostOff: 'Ուսուցչի կապը կորել է...', off: 'Կապը կորել է, վերամիացում...', color: 'Գույն'
+    again: 'Նոր խաղ', hostOff: 'Ուսուցչի կապը կորել է...', off: 'Կապը կորել է, վերամիացում...', color: 'Գույն',
+    stakeT: 'Ընտրիր ռիսկը', sSafe: 'Անվտանգ ×1', sSafeD: 'ոչինչ չես կորցնի', sRisk: 'Ռիսկ ×2', sRiskD: 'ճիշտ՝ ×2 · սխալ՝ −300',
+    sAll: 'Ամեն ինչ ×3', sAllD: 'ճիշտ՝ ×3 · սխալ՝ −600', stakeOk: 'Ընտրությունդ ընդունված է',
+    outT: 'Դուրս ես մնացել', outSub: 'Նայիր էկրանին՝ խաղը շարունակվում է', alive: 'Մնացել են՝ {0}', youWin: 'Դու հաղթեցիր!'
   };
   function t(k) { var s = TXT[k] || k; for (var i = 1; i < arguments.length; i++) s = s.replace('{' + (i - 1) + '}', arguments[i]); return s; }
 
@@ -199,9 +202,11 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     var icon = !d.answered ? '⌛' : d.ok ? '✅' : '❌';
     var title = !d.answered ? t('late') : d.ok ? t('right') : t('wrong');
     var u = d.u, extra = '';
+    var extra2 = (d.st > 0 ? '<div class="mut">🎲 ' + t(d.st === 1 ? 'sRisk' : 'sAll') + '</div>' : '') +
+      (d.out ? '<div class="tm" style="background:#6b6a9a">💀 ' + t('outT') + '</div><div class="mut">' + t('alive', d.alive) + '</div>' : '');
     if (u) extra = u.team ? '<div>' + t('teamPlace') + ': <b>' + u.rank + '</b></div>' + tmHTML({ n: u.n, c: u.c }) : '<div>' + t('place') + ': <b>' + u.rank + '</b></div>';
-    scr('<div class="big">' + icon + '</div><h1>' + title + '</h1><h2>+' + d.pts + ' ' + t('pts') + '</h2>' +
-      '<div class="mut">' + t('total') + ': ' + d.total + '</div>' + extra);
+    scr('<div class="big">' + icon + '</div><h1>' + title + '</h1><h2>' + (d.pts < 0 ? '−' : '+') + Math.abs(d.pts) + ' ' + t('pts') + '</h2>' +
+      '<div class="mut">' + t('total') + ': ' + d.total + '</div>' + extra + extra2);
     vib(d.ok ? [40, 40, 40] : 120);
   }
 
@@ -258,6 +263,34 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     padTimer = setInterval(function () { if (padOn) sendIn(); }, 40);
   }
 
+  function showStake(d) {
+    view = 'stake'; stopPad(); clearInterval(timer);
+    var opts = [['sSafe', 'sSafeD', '#3ddc84'], ['sRisk', 'sRiskD', '#ffb703'], ['sAll', 'sAllD', '#ff4d6d']];
+    cur = { q: d.i, t0: performance.now(), lim: d.lim };
+    app.innerHTML = '<div class="q"><div class="top"><span>' + t('q', d.i + 1, d.n) + '</span><span id="lt">' + d.lim + '</span></div>' +
+      '<div class="bar"><i id="lb"></i></div><div class="tx">🎲 ' + t('stakeT') + ' · ' + d.total + ' ' + t('pts') + '</div>' +
+      '<div class="ans two">' + opts.map(function (o, i) {
+        return '<button data-v="' + i + '" style="background:' + o[2] + '"><span>' + t(o[0]) + '<br><small style="font-size:16px">' + t(o[1]) + '</small></span></button>';
+      }).join('') + '</div></div>';
+    app.querySelectorAll('.ans button').forEach(function (b) {
+      b.onclick = function () {
+        if (view !== 'stake') return;
+        vib(30); send({ t: 'stk', v: +b.getAttribute('data-v') }); showWait(t('stakeOk'));
+      };
+    });
+    timer = setInterval(function () {
+      var left = Math.max(0, cur.lim - (performance.now() - cur.t0) / 1000);
+      var a = document.getElementById('lt'), b = document.getElementById('lb');
+      if (a) a.textContent = Math.ceil(left);
+      if (b) b.style.width = (left / cur.lim * 100) + '%';
+    }, 200);
+  }
+
+  function showOut(d) {
+    view = 'out';
+    scr('<div class="big">💀</div><h1>' + t('outT') + '</h1><h2>' + t('alive', d.alive) + '</h2><div class="mut">' + t('outSub') + '</div>');
+  }
+
   function showWatch(d) {
     view = 'watch';
     scr('<div class="big">👀</div><h1>' + t('watch') + '</h1>' + (d && d.team ? '<div class="mut">' + t('watchSub') + '</div>' + tmHTML(d.team) : ''));
@@ -267,7 +300,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     view = 'end';
     var u = d.u, ex = '';
     if (u) ex = tmHTML({ n: u.n, c: u.c }) + '<div>' + (u.team ? t('teamPlace') : t('place')) + ': <b>' + u.rank + '</b></div>';
-    scr('<div class="big">🏁</div><h1>' + t('end') + '</h1><h2>' + t('correctN') + ': ' + d.ok + '/' + d.asked + '</h2>' +
+    scr('<div class="big">' + (d.win ? '🏆' : '🏁') + '</div><h1>' + (d.win ? t('youWin') : t('end')) + '</h1><h2>' + t('correctN') + ': ' + d.ok + '/' + d.asked + '</h2>' +
       '<div class="big" style="font-size:64px">' + d.pct + '%</div>' + ex + '<div class="mut">' + d.pts + ' ' + t('pts') + '</div>');
   }
 
@@ -306,7 +339,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     } else if (m.t === 'm') {
       var d = m.d || {};
       if (d.team !== undefined) team = d.team;
-      if (editing && d.s !== 'q') return;
+      if (editing && d.s !== 'q' && d.s !== 'stake') return;
       if (d.s === 'lobby') showLobby();
       else if (d.s === 'team') { if (view === 'lobby') showLobby(); }
       else if (d.s === 'q') { editing = false; showQuestion(d); }
@@ -316,6 +349,8 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       else if (d.s === 'pad') showPad(d);
       else if (d.s === 'watch') showWatch(d);
       else if (d.s === 'end') showEnd(d);
+      else if (d.s === 'stake') { editing = false; showStake(d); }
+      else if (d.s === 'out') showOut(d);
     }
   }
 
