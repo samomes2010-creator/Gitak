@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
-const STOCK = require('./stock');
+const STOCK = require('./stock').concat(require('./stock2'));
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -167,7 +167,7 @@ app.delete('/api/quizzes/:id', auth, (req, res) => {
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
 const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2)$/i;
-const DENY = /^\/(server|store|stock)\.js$/i;
+const DENY = /^\/(server|store|stock2?)\.js$/i;
 app.use((req, res, next) => {
   if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();
   next();
