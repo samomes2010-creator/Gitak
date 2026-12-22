@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
-const STOCK = require('./stock').concat(require('./stock2'));
+const STOCK = require('./stock').concat(require('./stock2'), require('./stock3'), require('./stock4'));
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -98,6 +98,17 @@ app.post('/api/logout', auth, (req, res) => {
 app.get('/api/me', auth, (req, res) => res.json({ email: req.user.email, name: req.user.name }));
 
 /* ---------- Викторины ---------- */
+const FLAG_CODES = ['AM', 'FR', 'IT', 'DE', 'IE', 'JP', 'SE', 'CH', 'PL', 'UA', 'GE', 'NL', 'DK', 'BE', 'AT'];
+function cleanMedia(m) {
+  if (m == null) return undefined;
+  if (typeof m !== 'object') return null;
+  const k = m.k, v = String(m.v == null ? '' : m.v);
+  if (k === 'emoji' && v.length >= 1 && v.length <= 40 && !/[<>&"']/.test(v)) return { k, v };
+  if (k === 'flag' && FLAG_CODES.includes(v)) return { k, v };
+  if (k === 'melody' && v.length <= 700 && /^\d{2,3}\|[0-9A-Ga-gRr#b:+. \-]+$/.test(v)) return { k, v };
+  return null;
+}
+
 function cleanQuiz(b) {
   if (!b) return null;
   const title = String(b.title || '').replace(/[<>]/g, '').trim().slice(0, 80);
@@ -105,12 +116,28 @@ function cleanQuiz(b) {
   if (!Array.isArray(b.questions) || b.questions.length < 1 || b.questions.length > 100) return null;
   const questions = [];
   for (const x of b.questions) {
-    if (!x || !Array.isArray(x.o) || x.o.length < 2 || x.o.length > 4) return null;
+    if (!x) return null;
     const q = String(x.q || '').replace(/[<>]/g, '').trim().slice(0, 200);
+    if (!q) return null;
+    const m = cleanMedia(x.m);
+    if (m === null) return null;
+    if (x.t === 'num') {
+      const n = Number(x.n), r = Number(x.r);
+      if (!Number.isFinite(n) || !Number.isFinite(r) || r <= 0 || Math.abs(n) > 1e12 || r > 1e12) return null;
+      const item = { q, t: 'num', n, r };
+      const u = String(x.u || '').replace(/[<>]/g, '').trim().slice(0, 12);
+      if (u) item.u = u;
+      if (m) item.m = m;
+      questions.push(item);
+      continue;
+    }
+    if (!Array.isArray(x.o) || x.o.length < 2 || x.o.length > 4) return null;
     const o = x.o.map(t => String(t == null ? '' : t).replace(/[<>]/g, '').trim().slice(0, 100));
     const c = Number(x.c);
-    if (!q || o.some(t => !t) || !Number.isInteger(c) || c < 0 || c >= o.length) return null;
-    questions.push({ q, o, c });
+    if (o.some(t => !t) || !Number.isInteger(c) || c < 0 || c >= o.length) return null;
+    const item = { q, o, c };
+    if (m) item.m = m;
+    questions.push(item);
   }
   return { title, questions };
 }
@@ -167,7 +194,7 @@ app.delete('/api/quizzes/:id', auth, (req, res) => {
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
 const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2)$/i;
-const DENY = /^\/(server|store|stock2?)\.js$/i;
+const DENY = /^\/(server|store|stock\d?)\.js$/i;
 app.use((req, res, next) => {
   if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();
   next();
@@ -269,6 +296,9 @@ function handle(ws, m) {
       send(room.host, { t: 'p', k: 'in', id: ws.pid, x: num(m.x, -1, 1), y: num(m.y, -1, 1), a: m.a ? 1 : 0, n: num(m.n, 0, 1e9) | 0 });
     } else if (m.t === 'ans') {
       send(room.host, { t: 'p', k: 'ans', id: ws.pid, q: num(m.q, 0, 999) | 0, a: num(m.a, 0, 3) | 0 });
+    } else if (m.t === 'num') {
+      const v = Number(m.v);
+      if (Number.isFinite(v) && Math.abs(v) <= 1e12) send(room.host, { t: 'p', k: 'num', id: ws.pid, q: num(m.q, 0, 999) | 0, v });
     } else if (m.t === 'stk') {
       send(room.host, { t: 'p', k: 'stk', id: ws.pid, v: num(m.v, 0, 2) | 0 });
     } else if (m.t === 'bye') {

@@ -51,6 +51,7 @@
     sSafe: 'Անվտանգ ×1', sRisk: 'Ռիսկ ×2', sAll: 'Ամեն ինչ ×3',
     sSafeD: 'սխալի դեպքում ոչինչ չես կորցնում', sRiskD: 'ճիշտ՝ կրկնակի, սխալ՝ −300', sAllD: 'ճիշտ՝ եռակի, սխալ՝ −600',
     outN: 'Դուրս մնացին՝ {0}', alive: 'Մնացել են՝ {0}', champ: 'Հաղթող',
+    numHint: 'Մուտքագրիր թիվը քո հեռախոսում', numCorrect: 'Ճիշտ թիվը', closest: 'Ամենամոտ պատասխանները',
     noPts: 'Մինի-խաղը միավոր չի տալիս. միավորները միայն հարցերի համար են',
     topOk: 'Ամենաշատ ճիշտ պատասխաններ',
     topFast: 'Ամենաարագները',
@@ -184,12 +185,21 @@
       handleAnswer(m.id, m.q, m.a);
     } else if (m.k === 'stk') {
       handleStake(m.id, m.v);
+    } else if (m.k === 'num') {
+      handleNum(m.id, m.q, m.v);
     }
   }
 
   /* ---------- Что показывать телефону ---------- */
   function teamInfo(p) {
     return p.team >= 0 && S.teams[p.team] ? { n: S.teams[p.team].name, c: S.teams[p.team].color } : null;
+  }
+
+  function qPayload(q, lim) {
+    var d = { s: 'q', i: S.qi, n: quiz.questions.length, text: q.q, o: q.o || [], lim: lim };
+    if (q.m) d.m = q.m;
+    if (q.t === 'num') { d.t = 'num'; if (q.u) d.u = q.u; }
+    return d;
   }
 
   function syncPhone(id) {
@@ -205,7 +215,7 @@
       if (S.answers[id]) { sendTo(id, { s: 'wait' }); return; }
       var q = quiz.questions[S.qi];
       var left = Math.max(1, Math.round(S.lim - (performance.now() - S.qStart) / 1000));
-      sendTo(id, { s: 'q', i: S.qi, n: quiz.questions.length, text: q.q, o: q.o, lim: left });
+      sendTo(id, qPayload(q, left));
     } else if (S.phase === 'mini') {
       var k = S.pad.indexOf(id);
       if (k >= 0) sendTo(id, { s: 'pad', label: S.label || 'GO', color: S.mini.parts[k].color });
@@ -330,23 +340,39 @@
       var p = P[id];
       if (p.out) { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
       p.askedQ = S.qi; p.asked++; p.last = null;
-      sendTo(id, { s: 'q', i: S.qi, n: quiz.questions.length, text: q.q, o: q.o, lim: S.lim });
+      sendTo(id, qPayload(q, S.lim));
     });
+    var isNum = q.t === 'num';
+    var mediaH = q.m ? '<div class="media">' + GK.media(q.m) + (q.m.k === 'melody' ? '<button class="kb blue sm" data-act="replay">🔁</button>' : '') + '</div>' : '';
+    S.lastTick = 99;
     root.innerHTML =
-      '<div class="qs">' +
+      '<div class="qs' + (q.m ? ' hasmedia' : '') + '">' +
         '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.questions.length) + (cfg.mode !== 'classic' ? ' · ' + t('m_' + cfg.mode) : '') + '</div><div class="qtime" id="qt">' + S.lim + '</div></div>' +
         '<div class="bar"><i id="qbar"></i></div>' +
-        '<div class="qtext' + (q.q.length > 90 ? ' long' : '') + '">' + esc(q.q) + '</div>' +
+        mediaH +
+        '<div class="qtext' + (q.q.length > 90 || q.m ? ' long' : '') + '">' + esc(q.q) + '</div>' +
+        (isNum ? '<div class="numbox"><div class="bignum">🔢</div><div>' + t('numHint') + (q.u ? ' (' + esc(q.u) + ')' : '') + '</div></div>' :
         '<div class="opts">' + q.o.map(function (o, j) {
           return '<div class="opt o' + j + '"><div class="let">' + LET[j] + '</div><div class="tx">' + esc(o) + '</div></div>';
-        }).join('') + '</div>' +
+        }).join('') + '</div>') +
         '<div class="foot"><div id="acnt"></div><button class="kb gray sm" data-act="skip">' + t('skipQ') + '</button></div>' +
       '</div>';
     updateAns();
     clearInterval(S.timer);
     S.timer = setInterval(tick, 250);
     try { if (window.PartyMusic) PartyMusic.play('menu'); } catch (e) { /* ignore */ }
+    stopMelody();
+    GK.sfx.go();
+    if (q.m && q.m.k === 'melody') setTimeout(playQMelody, 400);
   }
+
+  function stopMelody() { if (S.mel) { try { S.mel.stop(); } catch (e) { /* ignore */ } S.mel = null; } }
+  function playQMelody() {
+    stopMelody();
+    var q = quiz.questions[S.qi];
+    if (q && q.m && q.m.k === 'melody') { try { S.mel = GK.melody.play(q.m.v); } catch (e) { /* ignore */ } }
+  }
+  function fmtNum(v) { return Number(v).toLocaleString('en-US').replace(/,/g, '\u00a0'); }
 
   function updateAns() {
     var el = $id('acnt'); if (!el) return;
@@ -360,6 +386,8 @@
     var a = $id('qt'), b = $id('qbar');
     if (a) a.textContent = Math.ceil(left);
     if (b) b.style.width = (left / S.lim * 100) + '%';
+    var sec = Math.ceil(left);
+    if (left > 0 && sec <= 5 && sec !== S.lastTick) { S.lastTick = sec; GK.sfx.tick(); }
     if (left <= 0) endQuestion();
   }
 
@@ -367,10 +395,22 @@
     var p = P[id];
     if (!p || S.phase !== 'q' || q !== S.qi || p.askedQ !== S.qi || S.answers[id]) return;
     var cur = quiz.questions[S.qi];
-    if (a < 0 || a >= cur.o.length) return;
+    if (cur.t === 'num' || a < 0 || a >= cur.o.length) return;
     var tm = (performance.now() - S.qStart) / 1000;
     if (tm > S.lim + 1.5) return;
     S.answers[id] = { a: a, t: Math.min(tm, S.lim) };
+    updateAns();
+    checkAll();
+  }
+
+  function handleNum(id, qn, v) {
+    var p = P[id];
+    if (!p || S.phase !== 'q' || qn !== S.qi || p.askedQ !== S.qi || S.answers[id]) return;
+    var cur = quiz.questions[S.qi];
+    if (cur.t !== 'num' || !isFinite(v)) return;
+    var tm = (performance.now() - S.qStart) / 1000;
+    if (tm > S.lim + 1.5) return;
+    S.answers[id] = { v: +v, t: Math.min(tm, S.lim) };
     updateAns();
     checkAll();
   }
@@ -385,17 +425,25 @@
     if (S.phase !== 'q') return;
     clearInterval(S.timer);
     S.phase = 'res';
-    var q = quiz.questions[S.qi];
-    S.counts = q.o.map(function () { return 0; });
+    stopMelody();
+    var q = quiz.questions[S.qi], isNum = q.t === 'num';
+    S.counts = (q.o || []).map(function () { return 0; });
     allPlayers().forEach(function (p) {
       if (p.askedQ !== S.qi) return;
       var a = S.answers[p.id], ok = false, pts = 0, rs = cfg.mode === 'risk' ? RISK[p.stake || 0] : RISK[0];
       if (a) {
-        S.counts[a.a]++;
-        if (a.a === q.c) {
-          ok = true;
-          var frac = Math.min(1, a.t / S.lim);
-          pts = cfg.mode === 'speed' ? Math.max(100, Math.round(1000 * (1 - frac))) : Math.round(1000 * (1 - frac / 2));
+        var frac = Math.min(1, a.t / S.lim), spd = cfg.mode === 'speed' ? (1 - frac) : (1 - frac / 2), close = 1;
+        if (isNum) {
+          a.err = Math.abs(a.v - q.n);
+          close = Math.max(0, 1 - a.err / q.r);
+          ok = a.err <= q.r * 0.1;
+        } else {
+          S.counts[a.a]++;
+          ok = a.a === q.c;
+        }
+        if (ok) {
+          pts = Math.round(1000 * spd * close);
+          if (cfg.mode === 'speed') pts = Math.max(100, pts);
           pts *= rs.m;
         }
       }
@@ -410,28 +458,44 @@
     order.forEach(function (id) {
       var p = P[id];
       if (p.askedQ !== S.qi) { sendTo(id, { s: 'wait' }); return; }
-      sendTo(id, { s: 'r', ok: p.last.ok, pts: p.last.pts, answered: p.last.answered, total: p.pts, correct: q.c, u: unitInfo(p, rk), st: p.last.stake, out: !!p.out, alive: aliveCount() });
+      var aa = S.answers[id];
+      sendTo(id, { s: 'r', ok: p.last.ok, pts: p.last.pts, answered: p.last.answered, total: p.pts, correct: q.c, u: unitInfo(p, rk), st: p.last.stake, out: !!p.out, alive: aliveCount(),
+        nm: isNum ? { n: q.n, v: aa ? aa.v : null, u: q.u || '' } : null });
     });
+    GK.sfx.reveal();
     renderResult(q, rk);
   }
 
-  function lbRows(rk, n) {
-    return rk.slice(0, n).map(function (u, i) {
-      return '<div class="lbrow"><div class="rk">' + (i + 1) + '</div><div class="dot" style="background:' + u.color + '"></div>' +
+  function lbRows(rk, n, off) {
+    off = off || 0;
+    return rk.slice(off, off + n).map(function (u, i) {
+      return '<div class="lbrow"><div class="rk">' + (i + 1 + off) + '</div><div class="dot" style="background:' + u.color + '"></div>' +
         '<div class="nm">' + esc(u.name) + '</div><div class="sc">' + u.score + '</div></div>';
     }).join('');
   }
 
   function renderResult(q, rk) {
-    var last = S.qi + 1 >= quiz.questions.length;
+    var last = S.qi + 1 >= quiz.questions.length, leftBlock;
+    if (q.t === 'num') {
+      var arr = Object.keys(S.answers).map(function (id) { return { p: P[id], a: S.answers[id] }; }).filter(function (x) { return x.p; });
+      arr.sort(function (x, y) { return x.a.err - y.a.err; });
+      leftBlock = '<div class="card numres"><div class="muted" style="font-size:36px">' + t('numCorrect') + '</div>' +
+        '<div class="bignum">' + fmtNum(q.n) + (q.u ? ' <small>' + esc(q.u) + '</small>' : '') + '</div>' +
+        '<h3 class="t" style="font-size:34px;margin-top:14px">' + t('closest') + '</h3>' +
+        arr.slice(0, 5).map(function (x, i) {
+          return '<div class="lbrow"><div class="rk">' + (i + 1) + '</div><div class="nm">' + esc(x.p.name) + '</div><div class="sc">' + fmtNum(x.a.v) + '</div></div>';
+        }).join('') + '</div>';
+    } else {
+      leftBlock = '<div class="opts">' + q.o.map(function (o, j) {
+        return '<div class="opt o' + j + (j === q.c ? ' good' : ' dim') + '"><div class="let">' + LET[j] + '</div><div class="tx">' + esc(o) + '</div><div class="cnt">' + S.counts[j] + '</div></div>';
+      }).join('') + '</div>';
+    }
     root.innerHTML =
       '<div class="qs">' +
         '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.questions.length) + '</div></div>' +
         '<div class="qtext long" style="min-height:130px">' + esc(q.q) + '</div>' +
         '<div class="res">' +
-          '<div class="opts">' + q.o.map(function (o, j) {
-            return '<div class="opt o' + j + (j === q.c ? ' good' : ' dim') + '"><div class="let">' + LET[j] + '</div><div class="tx">' + esc(o) + '</div><div class="cnt">' + S.counts[j] + '</div></div>';
-          }).join('') + '</div>' +
+          leftBlock +
           '<div class="card" style="overflow:hidden"><h3 class="t">' + (S.teams.length ? t('teamScore') : t('leaders')) + '</h3>' + lbRows(rk, 8) +
             (cfg.mode === 'last' ? '<div class="muted" style="font-size:30px;margin-top:8px">' + t('alive', aliveCount()) + (S.outNow.length ? '<br>💀 ' + t('outN', S.outNow.map(function (x) { return esc(x.name); }).join(', ')) : '') + '</div>' : '') + '</div>' +
         '</div>' +
@@ -474,6 +538,7 @@
     S.timer = setInterval(function () {
       S.sCd--;
       var el = $id('scd'); if (el) el.textContent = Math.max(0, S.sCd);
+      if (S.sCd > 0 && S.sCd <= 3) GK.sfx.tick();
       if (S.sCd <= 0) endStake();
     }, 1000);
   }
@@ -543,6 +608,7 @@
     S.mini = { game: g, parts: parts };
     S.pad = parts.map(function (pt) { return pt.player.id; });
     S.phase = 'intro'; S.cd = 5; S.label = '';
+    GK.sfx.go();
     order.forEach(function (id) {
       var k = S.pad.indexOf(id);
       if (k >= 0) sendTo(id, { s: 'ready', game: g.name, color: parts[k].color });
@@ -648,8 +714,40 @@
   function showEnd() {
     S.phase = 'end'; S.endTab = 'res';
     clearInterval(S.timer);
+    stopMelody();
     order.forEach(function (id) { sendTo(id, endMsg(P[id])); });
     renderEnd();
+    GK.sfx.win();
+    confetti();
+  }
+
+  function confetti() {
+    var box = document.createElement('div'); box.className = 'confetti';
+    var cols = ['#ff4d6d', '#ffd23f', '#3ddc84', '#4cc9f0', '#b05cff', '#ff8c42'];
+    for (var i = 0; i < 90; i++) {
+      var d = document.createElement('i');
+      d.style.left = (Math.random() * 100) + '%';
+      d.style.background = cols[i % cols.length];
+      d.style.animationDuration = (3 + Math.random() * 3) + 's';
+      d.style.animationDelay = (Math.random() * 1.5) + 's';
+      d.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
+      box.appendChild(d);
+    }
+    root.appendChild(box);
+    setTimeout(function () { if (box.parentNode) box.remove(); }, 8000);
+  }
+
+  function podium(rk) {
+    var top = rk.slice(0, 3);
+    if (!top.length) return '';
+    var hs = [250, 190, 140];
+    return '<div class="podium">' + [1, 0, 2].map(function (i) {
+      var u = top[i];
+      if (!u) return '<div class="pcol"></div>';
+      var av = u.members.length === 1 ? GK.blobHTML(u.members[0], 78) : '<div class="tdot" style="background:' + u.color + '"></div>';
+      return '<div class="pcol"><div class="pav">' + av + '</div><div class="pnm">' + esc(u.name) + '</div><div class="psc">' + u.score + '</div>' +
+        '<div class="pblk" style="height:' + hs[i] + 'px;background:' + u.color + '"><b>' + (i + 1) + '</b></div></div>';
+    }).join('') + '</div>';
   }
 
   function pRow(p, i, val) {
@@ -665,7 +763,7 @@
     if (S.endTab === 'res') {
       var rk = ranked(), ok = byOk().slice(0, 6), fast = byFast().slice(0, 6);
       body = '<div class="end">' +
-        '<div class="card"><h3 class="t">' + (S.teams.length ? t('teamsTitle') : t('leaders')) + '</h3>' + lbRows(rk, 7) + '</div>' +
+        '<div class="card"><h3 class="t">' + (S.teams.length ? t('teamsTitle') : t('leaders')) + '</h3>' + podium(rk) + lbRows(rk, 4, 3) + '</div>' +
         '<div class="card"><h3 class="t">' + t('topOk') + '</h3>' + ok.map(function (p, i) { return pRow(p, i, p.ok + '/' + p.asked); }).join('') + '</div>' +
         '<div class="card"><h3 class="t">' + t('topFast') + '</h3>' + fast.map(function (p, i) { return pRow(p, i, avg(p).toFixed(1) + ' ' + t('sec')); }).join('') + '</div>' +
       '</div>';
@@ -714,6 +812,7 @@
     }
     else if (act === 'gt') { cfg.games[id] = !cfg.games[id]; updateLobby(); }
     else if (act === 'mode') { cfg.mode = id; updateLobby(); }
+    else if (act === 'replay') playQMelody();
     else if (act === 'start') startGame();
     else if (act === 'skip') endQuestion();
     else if (act === 'next') afterResult();
@@ -780,7 +879,7 @@
         /* Верный ответ каждый раз встаёт на случайное место, причём позиции распределены равномерно (без серий Բ Բ Բ) */
         var bags = {};
         quiz.questions.forEach(function (x) {
-          var k = x.o.length;
+          var k = x.o ? x.o.length : 0;
           if (k < 3) return;
           if (!bags[k] || !bags[k].length) { bags[k] = []; for (var i = 0; i < k; i++) bags[k].push(i); shuffle(bags[k]); }
           var target = bags[k].pop();

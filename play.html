@@ -41,6 +41,12 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
 .q .bar{height:12px;border-radius:8px;background:rgba(0,0,0,.3);overflow:hidden}
 .q .bar i{display:block;height:100%;width:100%;background:#3ddc84}
 .q .tx{font-size:21px;text-align:center;padding:4px 6px;max-height:22vh;overflow:auto}
+.md{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:0 0 auto;max-height:24vh}
+.mm.emo{font-size:min(26vw,15vh);line-height:1.05;text-align:center}
+.mm.flag svg{height:15vh;width:auto;border-radius:8px;box-shadow:0 4px 0 rgba(0,0,0,.25);display:block}
+.mm.mel{font-size:11vh;line-height:1;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.12)}}
+.numwrap{display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;flex:1}
 .ans{flex:1;min-height:0;display:grid;gap:10px;grid-template-columns:1fr 1fr}
 .ans.two{grid-template-columns:1fr}
 .ans button{font:inherit;font-weight:900;color:#fff;font-size:22px;border:6px solid #1c1546;border-bottom-width:12px;border-radius:26px;
@@ -86,6 +92,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     again: 'Նոր խաղ', hostOff: 'Ուսուցչի կապը կորել է...', off: 'Կապը կորել է, վերամիացում...', color: 'Գույն',
     stakeT: 'Ընտրիր ռիսկը', sSafe: 'Անվտանգ ×1', sSafeD: 'ոչինչ չես կորցնի', sRisk: 'Ռիսկ ×2', sRiskD: 'ճիշտ՝ ×2 · սխալ՝ −300',
     sAll: 'Ամեն ինչ ×3', sAllD: 'ճիշտ՝ ×3 · սխալ՝ −600', stakeOk: 'Ընտրությունդ ընդունված է',
+    numPh: 'Քո թիվը', send: 'Ուղարկել', listen: 'Լսիր էկրանից', numCorrect: 'Ճիշտ թիվը՝ {0}', yourNum: 'Քո թիվը՝ {0}',
     outT: 'Դուրս ես մնացել', outSub: 'Նայիր էկրանին՝ խաղը շարունակվում է', alive: 'Մնացել են՝ {0}', youWin: 'Դու հաղթեցիր!'
   };
   function t(k) { var s = TXT[k] || k; for (var i = 1; i < arguments.length; i++) s = s.replace('{' + (i - 1) + '}', arguments[i]); return s; }
@@ -175,20 +182,37 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   function showQuestion(d) {
     view = 'q'; stopPad(); clearInterval(timer);
     cur = { q: d.i, t0: performance.now(), lim: d.lim };
-    var two = d.o.length === 2;
+    var isNum = d.t === 'num', two = !isNum && d.o.length === 2;
+    var mediaH = d.m ? '<div class="md">' + GK.media(d.m) + (d.m.k === 'melody' ? '<div class="mut">' + t('listen') + '</div>' : '') + '</div>' : '';
+    var body = isNum
+      ? '<div class="numwrap"><input id="nv" type="text" inputmode="decimal" autocomplete="off" placeholder="' + t('numPh') + (d.u ? ' (' + esc(d.u) + ')' : '') + '"><button class="btn2" id="nsend">' + t('send') + '</button></div>'
+      : '<div class="ans' + (two ? ' two' : '') + '">' + d.o.map(function (o, j) {
+          return '<button class="o' + j + '" data-j="' + j + '"><b>' + LET[j] + '</b><span>' + esc(o) + '</span></button>';
+        }).join('') + '</div>';
     app.innerHTML = '<div class="q"><div class="top"><span>' + t('q', d.i + 1, d.n) + '</span><span id="lt">' + d.lim + '</span></div>' +
-      '<div class="bar"><i id="lb"></i></div><div class="tx">' + esc(d.text) + '</div>' +
-      '<div class="ans' + (two ? ' two' : '') + '">' + d.o.map(function (o, j) {
-        return '<button class="o' + j + '" data-j="' + j + '"><b>' + LET[j] + '</b><span>' + esc(o) + '</span></button>';
-      }).join('') + '</div></div>';
-    app.querySelectorAll('.ans button').forEach(function (b) {
-      b.onclick = function () {
+      '<div class="bar"><i id="lb"></i></div>' + mediaH + '<div class="tx">' + esc(d.text) + '</div>' + body + '</div>';
+    if (isNum) {
+      var go = function () {
         if (view !== 'q') return;
+        var inp = document.getElementById('nv');
+        var v = parseFloat(String(inp.value).replace(/\s/g, '').replace(',', '.'));
+        if (!isFinite(v)) { inp.style.borderColor = '#ff4d6d'; return; }
         vib(30);
-        send({ t: 'ans', q: cur.q, a: +b.getAttribute('data-j') });
+        send({ t: 'num', q: cur.q, v: v });
         showWait(t('accepted'));
       };
-    });
+      document.getElementById('nsend').onclick = go;
+      document.getElementById('nv').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    } else {
+      app.querySelectorAll('.ans button').forEach(function (b) {
+        b.onclick = function () {
+          if (view !== 'q') return;
+          vib(30);
+          send({ t: 'ans', q: cur.q, a: +b.getAttribute('data-j') });
+          showWait(t('accepted'));
+        };
+      });
+    }
     timer = setInterval(function () {
       var left = Math.max(0, cur.lim - (performance.now() - cur.t0) / 1000);
       var a = document.getElementById('lt'), b = document.getElementById('lb');
@@ -202,7 +226,9 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     var icon = !d.answered ? '⌛' : d.ok ? '✅' : '❌';
     var title = !d.answered ? t('late') : d.ok ? t('right') : t('wrong');
     var u = d.u, extra = '';
-    var extra2 = (d.st > 0 ? '<div class="mut">🎲 ' + t(d.st === 1 ? 'sRisk' : 'sAll') + '</div>' : '') +
+    var numLine = d.nm ? '<div class="mut">' + t('numCorrect', Number(d.nm.n).toLocaleString('en-US').replace(/,/g, '\u00a0') + (d.nm.u ? ' ' + esc(d.nm.u) : '')) + '</div>' +
+      (d.nm.v !== null ? '<div class="mut">' + t('yourNum', Number(d.nm.v).toLocaleString('en-US').replace(/,/g, '\u00a0')) + '</div>' : '') : '';
+    var extra2 = numLine + (d.st > 0 ? '<div class="mut">🎲 ' + t(d.st === 1 ? 'sRisk' : 'sAll') + '</div>' : '') +
       (d.out ? '<div class="tm" style="background:#6b6a9a">💀 ' + t('outT') + '</div><div class="mut">' + t('alive', d.alive) + '</div>' : '');
     if (u) extra = u.team ? '<div>' + t('teamPlace') + ': <b>' + u.rank + '</b></div>' + tmHTML({ n: u.n, c: u.c }) : '<div>' + t('place') + ': <b>' + u.rank + '</b></div>';
     scr('<div class="big">' + icon + '</div><h1>' + title + '</h1><h2>' + (d.pts < 0 ? '−' : '+') + Math.abs(d.pts) + ' ' + t('pts') + '</h2>' +

@@ -90,3 +90,30 @@ h3.t{font-size:42px;margin:0 0 14px}
 .conn{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#ff4d6d;border-radius:20px;padding:6px 26px;font-size:28px;z-index:30}
 body.playing #quiz{visibility:hidden}
 body.touch #pad{display:none!important}
+
+/* Картинки и звук в вопросах */
+.media{display:flex;justify-content:center;align-items:center;gap:30px;height:230px;flex:0 0 auto}
+.mm.emo{font-size:190px;line-height:1.05}
+.mm.flag svg{height:220px;width:auto;border-radius:14px;box-shadow:0 8px 0 rgba(0,0,0,.28);display:block}
+.mm.mel{font-size:150px;line-height:1;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.12)}}
+.hasmedia .qtext{min-height:110px;font-size:54px}
+.hasmedia .opt{font-size:46px}
+.hasmedia .opt .let{flex-basis:84px;height:84px;font-size:48px}
+.numbox{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:48px;gap:10px}
+.bignum{font-size:140px;line-height:1;color:#ffd23f}
+.bignum small{font-size:60px}
+.numres{display:flex;flex-direction:column;justify-content:center;text-align:center}
+
+/* Подиум и конфетти */
+.podium{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:6px 0 12px}
+.pcol{display:flex;flex-direction:column;align-items:center;width:31%}
+.pav{height:86px;display:flex;align-items:flex-end;justify-content:center}
+.tdot{width:64px;height:64px;border-radius:50%;border:5px solid #1c1546}
+.pnm{font-size:28px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psc{font-size:30px;color:#ffd23f}
+.pblk{width:100%;border:5px solid #1c1546;border-bottom:0;border-radius:18px 18px 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:64px}
+.pblk b{margin-top:8px}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:20}
+.confetti i{position:absolute;top:-30px;width:14px;height:22px;border-radius:3px;animation:conf linear forwards}
+@keyframes conf{to{top:112%;margin-left:80px}}
