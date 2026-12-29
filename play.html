@@ -15,6 +15,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2a2f9e;color:#fff;fon
   padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));text-align:center;
   background:radial-gradient(circle at 20% 0%,#5b8cff 0%,#3a47c9 45%,#241a6b 100%);text-shadow:0 3px 0 rgba(20,10,70,.3)}
 .scr.scroll{justify-content:flex-start;overflow-y:auto}
+.scr.scroll>*{flex-shrink:0}
 h1{font-size:40px;margin:4px 0}
 h2{font-size:30px;margin:4px 0}
 .big{font-size:84px;line-height:1}
@@ -26,13 +27,14 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
 .btn2:active{transform:translateY(4px);border-bottom-width:6px}
 .btn2.gray{background:#6b6a9a;font-size:20px;padding:6px 22px}
 .err{color:#ffd23f;min-height:26px;font-size:20px}
-.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:100%;max-width:420px}
-.sw i{aspect-ratio:1;border-radius:50%;border:4px solid #1c1546;cursor:pointer}
-.sw i.on{outline:5px solid #fff}
-.ac{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:420px}
-.ac b{font-size:28px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:16px;
+.avatar-colors{display:flex;flex-wrap:wrap;justify-content:center;width:100%;max-width:420px}
+.avatar-colors i{width:14.5%;margin:1%;border-radius:50%;border:4px solid #1c1546;cursor:pointer}
+.avatar-colors i:before{content:"";display:block;padding-top:100%}
+.avatar-colors i.on{outline:5px solid #fff}
+.avatar-extras{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:420px}
+.avatar-extras b{font-size:28px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:16px;
   background:rgba(255,255,255,.18);border:4px solid transparent;cursor:pointer}
-.ac b.on{border-color:#fff;background:rgba(255,255,255,.35)}
+.avatar-extras b.on{border-color:#fff;background:rgba(255,255,255,.35)}
 .prev{height:150px;display:flex;align-items:flex-end;justify-content:center}
 .tm{display:inline-block;padding:6px 20px;border-radius:999px;border:5px solid #1c1546;font-size:26px}
 /* вопрос */
@@ -118,24 +120,24 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   /* ---------- Вход и внешний вид ---------- */
   function avatarEditor() {
     return '<div class="prev" id="prev">' + GK.blobHTML({ color: me.color, acc: me.acc }, 120) + '</div>' +
-      '<div class="sw">' + GK.COLORS.map(function (c) { return '<i data-c="' + c + '" class="' + (c === me.color ? 'on' : '') + '" style="background:' + c + '"></i>'; }).join('') + '</div>' +
-      '<div class="ac">' + GK.ACCS.map(function (a) { return '<b data-a="' + a.id + '" class="' + (a.id === me.acc ? 'on' : '') + '">' + a.icon + '</b>'; }).join('') + '</div>';
+      '<div class="avatar-colors">' + GK.COLORS.map(function (c) { return '<i data-c="' + c + '" class="' + (c === me.color ? 'on' : '') + '" style="background:' + c + '"></i>'; }).join('') + '</div>' +
+      '<div class="avatar-extras">' + GK.ACCS.map(function (a) { return '<b data-a="' + a.id + '" class="' + (a.id === me.acc ? 'on' : '') + '">' + a.icon + '</b>'; }).join('') + '</div>';
   }
   function each(selector, fn) {
     Array.prototype.forEach.call(app.querySelectorAll(selector), fn);
   }
   function bindEditor() {
-    each('.sw i', function (el) {
+    each('.avatar-colors i', function (el) {
       el.onclick = function () { me.color = el.getAttribute('data-c'); refreshEditor(); };
     });
-    each('.ac b', function (el) {
+    each('.avatar-extras b', function (el) {
       el.onclick = function () { me.acc = el.getAttribute('data-a'); refreshEditor(); };
     });
   }
   function refreshEditor() {
     document.getElementById('prev').innerHTML = GK.blobHTML({ color: me.color, acc: me.acc }, 120);
-    each('.sw i', function (el) { el.classList.toggle('on', el.getAttribute('data-c') === me.color); });
-    each('.ac b', function (el) { el.classList.toggle('on', el.getAttribute('data-a') === me.acc); });
+    each('.avatar-colors i', function (el) { el.classList.toggle('on', el.getAttribute('data-c') === me.color); });
+    each('.avatar-extras b', function (el) { el.classList.toggle('on', el.getAttribute('data-a') === me.acc); });
   }
 
   function showJoin(err) {

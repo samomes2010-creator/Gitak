@@ -33,6 +33,14 @@ h3.t{font-size:42px;margin:0 0 14px}
 
 /* Лобби */
 .lob{display:grid;grid-template-columns:560px 1fr;gap:34px;flex:1;min-height:0}
+/* Высота карточек меню игры (380px) не подходит настройкам комнаты. */
+#quiz .lob .card{height:auto;min-height:0;padding:18px 24px;transform:none;box-shadow:0 7px 0 rgba(20,10,70,.28)}
+.lob .card:first-child{flex:1 0 220px}
+.lob .card+.card{display:block;overflow-y:auto}
+.lob h3.t{font-size:34px;margin-bottom:8px}
+.lob .players{min-height:0}
+.lob .step{font-size:26px}
+.lob .gt{font-size:26px;padding:5px 19px}
 .qrbox{background:#fff;border-radius:28px;padding:18px;display:flex;justify-content:center}
 .qrbox img{width:100%;height:auto;display:block;image-rendering:pixelated}
 .code{font-size:150px;letter-spacing:14px;line-height:1;text-align:center;color:#ffd23f;margin-top:8px}
