@@ -80,11 +80,6 @@
     return s;
   }
 
-  var TEAMS = [
-    { n: 'Կարմիր', c: '#ff4d6d' }, { n: 'Կապույտ', c: '#3a86ff' }, { n: 'Կանաչ', c: '#3ddc84' },
-    { n: 'Դեղին', c: '#ffc300' }, { n: 'Մանուշակագույն', c: '#b05cff' }, { n: 'Նարնջագույն', c: '#ff8c42' },
-    { n: 'Վարդագույն', c: '#ff6fd8' }, { n: 'Երկնագույն', c: '#19c7c7' }
-  ];
   var GAMES = [
     { id: 'sumo', icon: '🤼', name: 'Sumo', max: 8 },
     { id: 'coins', icon: '🪙', name: 'Coins', max: 8 },
@@ -99,11 +94,10 @@
   /* ---------- Состояние ---------- */
   var cfg = { teamSize: 1, secs: 20, gameCount: 3, mode: 'classic', games: {} };
   var MODES = [{ id: 'classic', icon: '🎯' }, { id: 'speed', icon: '⚡' }, { id: 'risk', icon: '🎲' }, { id: 'last', icon: '👑' }];
-  var RISK = [{ m: 1, pen: 0 }, { m: 2, pen: 300 }, { m: 3, pen: 600 }];
   GAMES.forEach(function (g) { cfg.games[g.id] = true; });
-  var S = { phase: 'load', started: false, teams: [], qi: 0, answers: {}, qStart: 0, lim: 20, timer: 0,
-    counts: [], bag: [], pad: [], mini: null, endTab: 'res', cd: 0, panelSince: 0, miniRes: null, miniAt: [], remote: null, remoteSeq: Date.now(), picker: null };
-  var P = {}, order = [];
+  var S = {phase:'load',rev:0,started:false,teams:[],qi:0,lim:20,pad:[],mini:null,
+    endTab:'res',cd:0,panelSince:0,remote:null,remoteSeq:Date.now(),picker:null};
+  var P = Object.create(null), order = [];
   var quiz = null, ws = null, sess = null, retry = 0, roomCode = '', started = false;
   var guestId = GK.queryParam('guest');
   var guest = guestId !== null;
@@ -113,12 +107,6 @@
   var quizId = guest ? guestId : (GK.queryParam('quiz') || sessionStorage.getItem('gitak_quiz') || '');
 
   function $id(id) { return document.getElementById(id); }
-  function shuffle(a) {
-    for (var i = a.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x;
-    }
-    return a;
-  }
   function allPlayers() { return order.map(function (id) { return P[id]; }); }
   function soloMode() { return cfg.mode === 'last' || cfg.teamSize <= 1; }
   function availableGames() {
@@ -126,12 +114,7 @@
       return cfg.games[g.id] && window.PartyGame && PartyGame.has(g.id);
     });
   }
-  function countLimit() { return Math.max(0, quiz.questions.length - 1); }
-  function miniSchedule() {
-    var n = availableGames().length ? Math.min(cfg.gameCount, countLimit()) : 0, at = [];
-    for (var i = 1; i <= n; i++) at.push(Math.floor(i * quiz.questions.length / (n + 1)));
-    return at;
-  }
+  function countLimit() { return Math.max(0, quiz.count - 1); }
   function gameById(id) { for (var i = 0; i < GAMES.length; i++) if (GAMES[i].id === id) return GAMES[i]; return null; }
 
   /* ---------- Сеть ---------- */
@@ -156,7 +139,7 @@
   function connect() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = function () {
-      var msg = guest ? { t: 'guest_host', stockId: quizId } : { t: 'host', token: token };
+      var msg = guest ? { t: 'guest_host', stockId: quizId, engine: 2 } : { t: 'host', token: token, quizId: quizId, engine: 2 };
       if (sess) { msg.code = sess.code; msg.key = sess.key; }
       sendRaw(msg);
     };
@@ -166,34 +149,22 @@
 
   function onMsg(m) {
     if (m.t === 'hosted') {
-      if (guest && (!quiz || (m.quiz && m.quiz.id !== quizId))) {
-        if (!validQuiz(m.quiz)) return showError('loadErr');
-        quizId = m.quiz.id; prepareQuiz(m.quiz); storeQuizLocation();
-      }
+      if (!m.state || !validQuiz(m.state.quiz)) return showError('loadErr');
       retry = 0; showConn(false);
-      saveRoom({ code: m.code, key: m.key, quiz: quizId });
       roomCode = m.code;
-      var seen = {};
-      (m.phones || []).forEach(function (ph) { seen[ph.id] = 1; upsert(ph); });
-      order.slice().forEach(function (id) { if (!seen[id] && !S.started) { delete P[id]; order.splice(order.indexOf(id), 1); } });
-      if (S.phase === 'load') showLobby();
-      else if (S.phase === 'lobby') updateLobby();
-      else if (S.phase === 'pick') { S.selecting = false; sendRaw({ t: 'quiz_list' }); }
-      else if (S.phase === 'mini' && S.remote) fallbackMini();
-      order.forEach(syncPhone);
+      saveRoom({ code: m.code, key: m.key, quiz: m.state.quiz.id });
+      applyState(m.state, true);
     } else if (m.t === 'err') {
       if (m.reason === 'no_room') { saveRoom(null); ws.close(); }
       else if (m.reason === 'auth') location.href = backTo;
       else showError(m.reason === 'busy' ? 'busy' : 'loadErr');
     } else if (m.t === 'p') onPhone(m);
+    else if (m.t === 'quiz_state') applyState(m, false);
+    else if (m.t === 'quiz_clock' && m.rev === S.rev) renderClock(m);
     else if (m.t === 'quiz_list' && S.phase === 'pick') renderQuizPicker(m.quizzes || []);
     else if (m.t === 'quiz_selected' && S.phase === 'pick') {
       if (!validQuiz(m.quiz)) return pickerError();
-      quizId = m.quiz.id;
-      prepareQuiz(m.quiz);
-      storeQuizLocation();
-      saveRoom({ code: roomCode, key: sess.key, quiz: quizId });
-      showLobby();
+      S.selecting = false; showLobby();
     } else if (m.t === 'quiz_error' && S.phase === 'pick') pickerError();
     else if (m.t.indexOf('mini_') === 0) onRemoteMini(m);
   }
@@ -201,125 +172,101 @@
   function upsert(m) {
     var p = P[m.id];
     if (!p) {
-      p = P[m.id] = { id: m.id, pts: 0, ok: 0, asked: 0, askedQ: -1, tsum: 0, plays: 0, team: -1,
-        c: { x: 0, y: 0, act: false, press: false }, inp: null, lastN: 0, panelN: 0, last: null };
+      p = P[m.id] = { id:m.id, c:{x:0,y:0,act:false,press:false}, inp:null, lastN:0, panelN:0, team:-1 };
       order.push(m.id);
-      if (S.started && cfg.mode === 'last') { p.out = true; p.outRound = 0; }
-      if (S.started && S.teams.length) {
-        var cnt = S.teams.map(function () { return 0; });
-        allPlayers().forEach(function (q) { if (q.team >= 0 && q !== p) cnt[q.team]++; });
-        p.team = cnt.indexOf(Math.min.apply(null, cnt));
-      }
     }
-    p.name = m.name; p.color = m.color; p.dark = GK.darken(m.color); p.acc = m.acc;
-    p.on = m.on !== false; p.worker = m.worker === true;
+    ['name','color','acc','pts','ok','asked','pct','avg','team','out'].forEach(function(k) {
+      if (m[k] !== undefined) p[k] = m[k];
+    });
+    p.dark = GK.darken(p.color); p.on = m.on !== false; p.worker = m.worker === true;
   }
-
   function onPhone(m) {
     var p = P[m.id];
     if (m.k === 'join' || m.k === 'info') {
       upsert(m);
-      if (m.k === 'join') syncPhone(m.id);
-      if (S.phase === 'lobby') updateLobby();
-    } else if (!p) {
-      return;
-    } else if (m.k === 'off') {
-      p.on = false;
-      if (S.phase === 'lobby') updateLobby(); else if (S.phase === 'q') checkAll();
-    } else if (m.k === 'leave') {
-      if (!S.started) { delete P[m.id]; order.splice(order.indexOf(m.id), 1); } else p.on = false;
-      if (S.phase === 'lobby') updateLobby();
-    } else if (m.k === 'in') {
-      p.inp = { x: m.x, y: m.y, a: m.a, n: m.n };
-    } else if (m.k === 'ans') {
-      handleAnswer(m.id, m.q, m.a);
-    } else if (m.k === 'stk') {
-      handleStake(m.id, m.v);
-    } else if (m.k === 'num') {
-      handleNum(m.id, m.q, m.v);
-    }
+      if (m.k === 'join' && S.phase === 'mini') syncPhone(m.id);
+    } else if (!p) return;
+    else if (m.k === 'off') p.on = false;
+    else if (m.k === 'leave') {
+      if (!S.started) { delete P[m.id]; order.splice(order.indexOf(m.id),1); }
+      else p.on = false;
+    } else if (m.k === 'in') p.inp = {x:m.x,y:m.y,a:m.a,n:m.n};
+    if (S.phase === 'lobby' && m.k !== 'in') updateLobby();
   }
-
-  /* ---------- Что показывать телефону ---------- */
   function teamInfo(p) {
-    return p.team >= 0 && S.teams[p.team] ? { n: S.teams[p.team].name, c: S.teams[p.team].color } : null;
+    return p.team >= 0 && S.teams[p.team] ? {n:S.teams[p.team].name,c:S.teams[p.team].color} : null;
   }
-
-  function qPayload(q, lim) {
-    var d = { s: 'q', i: S.qi, n: quiz.questions.length, text: q.q, o: q.o || [], lim: lim };
-    if (q.m) d.m = q.m;
-    if (q.t === 'num') { d.t = 'num'; if (q.u) d.u = q.u; }
-    return d;
-  }
-
   function syncPhone(id) {
-    var p = P[id]; if (!p) return;
-    if (S.phase === 'lobby' || S.phase === 'load' || S.phase === 'pick') { sendTo(id, { s: 'lobby', team: teamInfo(p) }); return; }
-    if (p.out && S.phase !== 'end') { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
-    if (S.phase === 'stake') {
-      if (S.stake[id]) sendTo(id, { s: 'wait' });
-      else sendTo(id, { s: 'stake', i: S.qi, n: quiz.questions.length, lim: Math.max(1, S.sCd), total: p.pts });
-      return;
+    var p=P[id], k=S.pad.indexOf(id);
+    if(!p || S.phase!=='mini')return;
+    if (p.out) sendTo(id,{s:'out',alive:aliveCount()});
+    else if(k<0) sendTo(id,{s:'watch',team:teamInfo(p)});
+    else if(S.remote && !S.remote.ready) sendTo(id,{s:'ready',game:S.mini.game.name,color:S.mini.parts[k].color});
+    else sendTo(id,{s:'pad',label:S.label||'GO',color:S.mini.parts[k].color});
+  }
+  function ranked() {return S.ranked||[];}
+  function aliveCount() {return S.alive||0;}
+  function command(t,extra) {
+    var d={t:t,rev:S.rev};
+    if(extra) Object.keys(extra).forEach(function(k){d[k]=extra[k];});
+    sendRaw(d);
+  }
+  function applyState(m,reconnect) {
+    if (!validQuiz(m.quiz) || (!reconnect && m.rev < S.rev)) return;
+    if (!reconnect && m.rev === S.rev) return;
+    var pick = S.phase==='pick' && m.phase==='lobby';
+    stopMelody(); stopRemoteMini();
+    if (window.PartyGame && PartyGame.active()) PartyGame.stop();
+    S.rev=m.rev; S.phase=m.phase; S.started=m.phase!=='lobby'; S.qi=m.qi; S.lim=m.lim;
+    S.teams=m.teams||[]; S.ranked=m.ranked||[]; S.alive=m.alive; S.outNow=m.outNow||[];
+    S.last=m.last; S.question=m.question; S.counts=m.counts||[]; S.closest=m.closest||[];
+    S.stats=m.stats||[]; S.topOk=m.topOk||[]; S.topFast=m.topFast||[];
+    S.miniRows=m.miniRows||[]; S.pendingMini=false; S.pad=[]; S.mini=null; S.triedWorkers=[];
+    S.lastTick=99; S.label='';
+    var seen={};
+    (m.players||[]).forEach(function(p){seen[p.id]=true;upsert(p);});
+    order=order.filter(function(id){if(seen[id])return true;delete P[id];return false;});
+    quiz=m.quiz; quizId=quiz.id;
+    if(!sess || sess.quiz!==quizId) saveRoom({code:roomCode,key:sess&&sess.key,quiz:quizId});
+    storeQuizLocation();
+    if(S.started) cfg.mode=m.mode;
+    if(m.mini) {
+      S.mini={game:gameById(m.mini.game),parts:m.mini.parts.map(function(pt){
+        return {player:P[pt.player.id]||pt.player,unit:pt.unit,color:pt.color,dark:GK.darken(pt.color)};
+      })};
+      S.pad=S.mini.parts.map(function(pt){return pt.player.id;});
     }
-    if (S.phase === 'q' && p.askedQ === S.qi) {
-      if (S.answers[id]) { sendTo(id, { s: 'wait' }); return; }
-      var q = quiz.questions[S.qi];
-      var left = Math.max(1, Math.round(S.lim - (performance.now() - S.qStart) / 1000));
-      sendTo(id, qPayload(q, left));
-    } else if (S.phase === 'mini') {
-      var k = S.pad.indexOf(id);
-      if (k >= 0) {
-        if (S.remote && !S.remote.ready) sendTo(id, { s: 'ready', game: S.mini.game.name, color: S.mini.parts[k].color });
-        else sendTo(id, { s: 'pad', label: S.label || 'GO', color: S.mini.parts[k].color });
-      }
-      else sendTo(id, { s: 'watch', team: teamInfo(p) });
-    } else if (S.phase === 'end') {
-      sendTo(id, endMsg(p));
-    } else {
-      sendTo(id, { s: 'wait', team: teamInfo(p) });
-    }
+    if(pick) {
+      S.phase='pick';
+      if(reconnect){S.selecting=false;sendRaw({t:'quiz_list'});}
+    } else if(S.phase==='lobby') showLobby();
+    else if(S.phase==='q') renderQuestion();
+    else if(S.phase==='res'){GK.sfx.reveal();renderResult(S.question,ranked());}
+    else if(S.phase==='stake') renderStake();
+    else if(S.phase==='intro'){S.cd=Math.ceil(m.clock.left);GK.sfx.go();renderIntro();}
+    else if(S.phase==='mini') launchMini();
+    else if(S.phase==='miniRes') renderMiniResult();
+    else if(S.phase==='end') showEnd();
+    renderClock(m.clock);
   }
 
-  /* ---------- Команды и счёт ---------- */
-  function assignTeams() {
-    var ids = order.filter(function (id) { return P[id].on; });
-    var size = cfg.mode === 'last' ? 1 : cfg.teamSize;
-    allPlayers().forEach(function (p) { p.team = -1; });
-    S.teams = [];
-    if (size <= 1 || ids.length < 2) return;
-    var k = Math.min(8, Math.max(2, Math.ceil(ids.length / size)));
-    for (var i = 0; i < k; i++) S.teams.push({ name: TEAMS[i].n, color: TEAMS[i].c, plays: 0 });
-    shuffle(ids).forEach(function (id, i) { P[id].team = i % k; });
-    order.filter(function (id) { return !P[id].on; }).forEach(function (id, i) { P[id].team = i % k; });
+  function renderClock(m) {
+    if (!m) return;
+    var left=Math.max(0,m.left),sec=Math.ceil(left),a,b;
+    if(S.phase==='q'){
+      a=$id('qt');b=$id('qbar');
+      if(a)a.textContent=sec;
+      if(b)b.style.width=(left/S.lim*100)+'%';
+      a=$id('acnt');if(a)a.textContent=t('answered',m.done,m.total);
+    } else if(S.phase==='stake'){
+      a=$id('scd');if(a)a.textContent=sec;
+      a=$id('scnt');if(a)a.textContent=t('stakeCnt',m.done,m.total);
+    } else if(S.phase==='intro'){
+      a=$id('cd');if(a)a.textContent=sec;
+    } else return;
+    if(left>0&&sec<=5&&sec!==S.lastTick){S.lastTick=sec;GK.sfx.tick();}
   }
 
-  function units() {
-    if (S.teams.length) {
-      return S.teams.map(function (tm, i) {
-        var ms = allPlayers().filter(function (p) { return p.team === i; });
-        var sum = 0; ms.forEach(function (p) { sum += p.pts; });
-        return { key: 't' + i, name: tm.name, color: tm.color, members: ms, ref: tm,
-          score: Math.round(ms.length ? sum / ms.length : 0) };
-      });
-    }
-    return allPlayers().map(function (p) {
-      return { key: p.id, name: p.name, color: p.color, members: [p], ref: p, score: p.pts,
-        sk: cfg.mode === 'last' ? (p.out ? (p.outRound || 0) * 1e5 + p.pts : 1e9 + p.pts) : p.pts };
-    });
-  }
-  function skey(u) { return u.sk !== undefined ? u.sk : u.score; }
-  function ranked() { return units().sort(function (a, b) { return skey(b) - skey(a); }); }
-  function aliveCount() { return allPlayers().filter(function (p) { return !p.out; }).length; }
-  function idleMsg(p) { return p.out ? { s: 'out', alive: aliveCount() } : { s: 'wait', team: teamInfo(p) }; }
-  function unitKey(p) { return S.teams.length ? 't' + p.team : p.id; }
-  function unitInfo(p, rk) {
-    for (var i = 0; i < rk.length; i++) {
-      if (rk[i].key === unitKey(p)) return { n: rk[i].name, c: rk[i].color, rank: i + 1, score: rk[i].score, team: S.teams.length > 0 };
-    }
-    return null;
-  }
-
-  /* ---------- Лобби ---------- */
   function stepper(k, label, val) {
     return '<div class="step"><span class="l">' + label + '</span>' +
       '<button data-act="cfg" data-k="' + k + '" data-d="-1">−</button><b>' + val + '</b>' +
@@ -378,35 +325,20 @@
   }
 
   /* ---------- Вопрос ---------- */
-  function onlineAsked() {
-    return allPlayers().filter(function (p) { return p.on && p.askedQ === S.qi; });
-  }
-
   function startGame() {
-    if (S.phase !== 'lobby' || !order.some(function (id) { return P[id].on; }) || !quiz || (soloMode() && order.length > 8)) return;
-    S.lim = cfg.mode === 'speed' ? 8 : cfg.secs;
-    assignTeams();
-    S.started = true; S.qi = 0; S.bag = []; S.n0 = order.length; S.outNow = []; S.miniAt = miniSchedule();
-    allPlayers().forEach(function (p) { p.out = false; p.outRound = 0; p.stake = 0; });
-    order.forEach(function (id) { sendTo(id, { s: 'team', team: teamInfo(P[id]) }); });
-    beginQuestion();
+    if(S.phase!=='lobby')return;
+    command('quiz_begin',{cfg:{mode:cfg.mode,teamSize:soloMode()?1:cfg.teamSize,secs:cfg.secs,
+      gameCount:Math.min(cfg.gameCount,countLimit()),games:availableGames().map(function(g){return g.id;})}});
   }
 
-  function askQuestion() {
-    var q = quiz.questions[S.qi];
-    S.phase = 'q'; S.answers = {}; S.qStart = performance.now();
-    order.forEach(function (id) {
-      var p = P[id];
-      if (p.out) { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
-      p.askedQ = S.qi; p.asked++; p.last = null;
-      sendTo(id, qPayload(q, S.lim));
-    });
+  function renderQuestion() {
+    var q=S.question;
     var isNum = q.t === 'num';
     var mediaH = q.m ? '<div class="media">' + GK.media(q.m) + (q.m.k === 'melody' ? '<button class="kb blue sm" data-act="replay">🔁</button>' : '') + '</div>' : '';
     S.lastTick = 99;
     root.innerHTML =
       '<div class="qs' + (q.m ? ' hasmedia' : '') + '">' +
-        '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.questions.length) + (cfg.mode !== 'classic' ? ' · ' + t('m_' + cfg.mode) : '') + '</div><div class="qtime" id="qt">' + S.lim + '</div></div>' +
+        '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.count) + (cfg.mode !== 'classic' ? ' · ' + t('m_' + cfg.mode) : '') + '</div><div class="qtime" id="qt">' + S.lim + '</div></div>' +
         '<div class="bar"><i id="qbar"></i></div>' +
         mediaH +
         '<div class="qtext' + (q.q.length > 90 || q.m ? ' long' : '') + '">' + esc(q.q) + '</div>' +
@@ -416,114 +348,21 @@
         }).join('') + '</div>') +
         '<div class="foot"><div id="acnt"></div><button class="kb gray sm" data-act="skip">' + t('skipQ') + '</button></div>' +
       '</div>';
-    updateAns();
-    clearInterval(S.timer);
-    S.timer = setInterval(tick, 250);
     try { if (window.PartyMusic) PartyMusic.play('menu'); } catch (e) { /* ignore */ }
     stopMelody();
     GK.sfx.go();
-    if (q.m && q.m.k === 'melody') setTimeout(playQMelody, 400);
+    if (q.m && q.m.k === 'melody') { var rev=S.rev; setTimeout(function(){if(S.phase==='q'&&S.rev===rev)playQMelody();},400); }
   }
 
   function stopMelody() { if (S.mel) { try { S.mel.stop(); } catch (e) { /* ignore */ } S.mel = null; } }
   function playQMelody() {
     stopMelody();
-    var q = quiz.questions[S.qi];
+    var q = S.question;
     if (q && q.m && q.m.k === 'melody') { try { S.mel = GK.melody.play(q.m.v); } catch (e) { /* ignore */ } }
   }
   function fmtNum(v) { return Number(v).toLocaleString('en-US').replace(/,/g, '\u00a0'); }
 
-  function updateAns() {
-    var el = $id('acnt'); if (!el) return;
-    var on = onlineAsked();
-    var done = on.filter(function (p) { return S.answers[p.id]; }).length;
-    el.textContent = t('answered', done, on.length);
-  }
-
-  function tick() {
-    var left = Math.max(0, S.lim - (performance.now() - S.qStart) / 1000);
-    var a = $id('qt'), b = $id('qbar');
-    if (a) a.textContent = Math.ceil(left);
-    if (b) b.style.width = (left / S.lim * 100) + '%';
-    var sec = Math.ceil(left);
-    if (left > 0 && sec <= 5 && sec !== S.lastTick) { S.lastTick = sec; GK.sfx.tick(); }
-    if (left <= 0) endQuestion();
-  }
-
-  function handleAnswer(id, q, a) {
-    var p = P[id];
-    if (!p || S.phase !== 'q' || q !== S.qi || p.askedQ !== S.qi || S.answers[id]) return;
-    var cur = quiz.questions[S.qi];
-    if (cur.t === 'num' || a < 0 || a >= cur.o.length) return;
-    var tm = (performance.now() - S.qStart) / 1000;
-    if (tm > S.lim + 1.5) return;
-    S.answers[id] = { a: a, t: Math.min(tm, S.lim) };
-    updateAns();
-    checkAll();
-  }
-
-  function handleNum(id, qn, v) {
-    var p = P[id];
-    if (!p || S.phase !== 'q' || qn !== S.qi || p.askedQ !== S.qi || S.answers[id]) return;
-    var cur = quiz.questions[S.qi];
-    if (cur.t !== 'num' || !isFinite(v)) return;
-    var tm = (performance.now() - S.qStart) / 1000;
-    if (tm > S.lim + 1.5) return;
-    S.answers[id] = { v: +v, t: Math.min(tm, S.lim) };
-    updateAns();
-    checkAll();
-  }
-
-  function checkAll() {
-    if (S.phase !== 'q') return;
-    var on = onlineAsked();
-    if (on.length && on.every(function (p) { return S.answers[p.id]; })) endQuestion();
-  }
-
-  function endQuestion() {
-    if (S.phase !== 'q') return;
-    clearInterval(S.timer);
-    S.phase = 'res';
-    stopMelody();
-    var q = quiz.questions[S.qi], isNum = q.t === 'num';
-    S.counts = (q.o || []).map(function () { return 0; });
-    allPlayers().forEach(function (p) {
-      if (p.askedQ !== S.qi) return;
-      var a = S.answers[p.id], ok = false, pts = 0, rs = cfg.mode === 'risk' ? RISK[p.stake || 0] : RISK[0];
-      if (a) {
-        var frac = Math.min(1, a.t / S.lim), spd = cfg.mode === 'speed' ? (1 - frac) : (1 - frac / 2), close = 1;
-        if (isNum) {
-          a.err = Math.abs(a.v - q.n);
-          close = Math.max(0, 1 - a.err / q.r);
-          ok = a.err <= q.r * 0.1;
-        } else {
-          S.counts[a.a]++;
-          ok = a.a === q.c;
-        }
-        if (ok) {
-          pts = Math.round(1000 * spd * close);
-          if (cfg.mode === 'speed') pts = Math.max(100, pts);
-          pts *= rs.m;
-        }
-      }
-      if (ok) { p.ok++; p.tsum += a.t; }
-      var before = p.pts;
-      p.pts = Math.max(0, before + (ok ? pts : -rs.pen));
-      p.last = { q: S.qi, ok: ok, pts: p.pts - before, answered: !!a, stake: cfg.mode === 'risk' ? (p.stake || 0) : 0 };
-    });
-    S.outNow = [];
-    if (cfg.mode === 'last') eliminate();
-    var rk = ranked();
-    order.forEach(function (id) {
-      var p = P[id];
-      if (p.askedQ !== S.qi) { sendTo(id, { s: 'wait' }); return; }
-      var aa = S.answers[id];
-      sendTo(id, { s: 'r', ok: p.last.ok, pts: p.last.pts, answered: p.last.answered, total: p.pts, correct: q.c, u: unitInfo(p, rk), st: p.last.stake, out: !!p.out, alive: aliveCount(),
-        nm: isNum ? { n: q.n, v: aa ? aa.v : null, u: q.u || '' } : null });
-    });
-    GK.sfx.reveal();
-    renderResult(q, rk);
-  }
+  function endQuestion() { if(S.phase==='q')command('quiz_skip'); }
 
   function lbRows(rk, n, off) {
     off = off || 0;
@@ -534,15 +373,14 @@
   }
 
   function renderResult(q, rk) {
-    var last = S.qi + 1 >= quiz.questions.length, leftBlock;
+    var last = S.last, leftBlock;
     if (q.t === 'num') {
-      var arr = Object.keys(S.answers).map(function (id) { return { p: P[id], a: S.answers[id] }; }).filter(function (x) { return x.p; });
-      arr.sort(function (x, y) { return x.a.err - y.a.err; });
+      var arr=S.closest;
       leftBlock = '<div class="card numres"><div class="muted" style="font-size:36px">' + t('numCorrect') + '</div>' +
         '<div class="bignum">' + fmtNum(q.n) + (q.u ? ' <small>' + esc(q.u) + '</small>' : '') + '</div>' +
         '<h3 class="t" style="font-size:34px;margin-top:14px">' + t('closest') + '</h3>' +
         arr.slice(0, 5).map(function (x, i) {
-          return '<div class="lbrow"><div class="rk">' + (i + 1) + '</div><div class="nm">' + esc(x.p.name) + '</div><div class="sc">' + fmtNum(x.a.v) + '</div></div>';
+          return '<div class="lbrow"><div class="rk">' + (i + 1) + '</div><div class="nm">' + esc(x.name) + '</div><div class="sc">' + fmtNum(x.v) + '</div></div>';
         }).join('') + '</div>';
     } else {
       leftBlock = '<div class="opts">' + q.o.map(function (o, j) {
@@ -551,7 +389,7 @@
     }
     root.innerHTML =
       '<div class="qs">' +
-        '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.questions.length) + '</div></div>' +
+        '<div class="qtop"><div>' + t('q', S.qi + 1, quiz.count) + '</div></div>' +
         '<div class="qtext long" style="min-height:130px">' + esc(q.q) + '</div>' +
         '<div class="res">' +
           leftBlock +
@@ -562,127 +400,23 @@
       '</div>';
   }
 
-  function afterResult() {
-    if (S.qi + 1 >= quiz.questions.length) { showEnd(); return; }
-    if (cfg.mode === 'last' && S.n0 > 1 && aliveCount() <= 1) { showEnd(); return; }
-    S.qi++;
-    if (S.miniAt.indexOf(S.qi) >= 0 && startMini()) return;
-    beginQuestion();
-  }
+  function afterResult() {if(S.phase==='res')command('quiz_next');}
+  function beginQuestion() {if(S.phase==='miniRes')command('quiz_next');}
 
-  /* ---------- Режимы: ставка и выбывание ---------- */
-  function beginQuestion() {
-    if (cfg.mode === 'risk') startStake(); else askQuestion();
-  }
-
-  function startStake() {
-    S.phase = 'stake'; S.stake = {}; S.sCd = 6;
-    allPlayers().forEach(function (p) { p.stake = 0; });
-    order.forEach(function (id) {
-      var p = P[id];
-      if (p.out) { sendTo(id, { s: 'out', alive: aliveCount() }); return; }
-      sendTo(id, { s: 'stake', i: S.qi, n: quiz.questions.length, lim: S.sCd, total: p.pts });
-    });
+  function renderStake() {
+    S.sCd=6;
     root.innerHTML =
       '<div class="qs intro">' +
-        '<div class="muted" style="font-size:44px">' + t('q', S.qi + 1, quiz.questions.length) + '</div>' +
+        '<div class="muted" style="font-size:44px">' + t('q', S.qi + 1, quiz.count) + '</div>' +
         '<div class="gn">🎲 ' + t('stakeT') + '</div>' +
         '<div class="cd" id="scd">' + S.sCd + '</div><div id="scnt" style="font-size:38px"></div>' +
         '<div class="vs">' + [['sSafe', 'sSafeD'], ['sRisk', 'sRiskD'], ['sAll', 'sAllD']].map(function (x) {
           return '<div class="card" style="min-width:420px"><div style="font-size:48px">' + t(x[0]) + '</div><div class="muted" style="font-size:28px">' + t(x[1]) + '</div></div>';
         }).join('') + '</div>' +
       '</div>';
-    updateStake();
-    clearInterval(S.timer);
-    S.timer = setInterval(function () {
-      S.sCd--;
-      var el = $id('scd'); if (el) el.textContent = Math.max(0, S.sCd);
-      if (S.sCd > 0 && S.sCd <= 3) GK.sfx.tick();
-      if (S.sCd <= 0) endStake();
-    }, 1000);
-  }
-
-  function stakers() { return allPlayers().filter(function (p) { return p.on && !p.out; }); }
-  function updateStake() {
-    var el = $id('scnt'); if (!el) return;
-    var on = stakers();
-    el.textContent = t('stakeCnt', on.filter(function (p) { return S.stake[p.id]; }).length, on.length);
-  }
-  function handleStake(id, v) {
-    var p = P[id];
-    if (!p || S.phase !== 'stake' || p.out || S.stake[id] || !(v >= 0 && v <= 2)) return;
-    p.stake = v; S.stake[id] = 1;
-    updateStake();
-    var on = stakers();
-    if (on.length && on.every(function (x) { return S.stake[x.id]; })) endStake();
-  }
-  function endStake() {
-    if (S.phase !== 'stake') return;
-    clearInterval(S.timer);
-    askQuestion();
-  }
-
-  function eliminate() {
-    var act = allPlayers().filter(function (p) { return !p.out && p.askedQ === S.qi; });
-    var Q = quiz.questions.length;
-    var keep = Math.max(1, Math.ceil(S.n0 * (Q - (S.qi + 1)) / Q));
-    if (act.length <= keep) return;
-    act.sort(function (a, b) {
-      var ta = S.answers[a.id] ? S.answers[a.id].t : 99, tb = S.answers[b.id] ? S.answers[b.id].t : 99;
-      return b.pts - a.pts || ta - tb;
-    });
-    act.slice(keep).forEach(function (p) { p.out = true; p.outRound = S.qi + 1; S.outNow.push(p); });
   }
 
   /* ---------- Мини-игра ---------- */
-  function pickGame() {
-    var avail = availableGames();
-    if (!avail.length) return null;
-    if (!S.bag.length) S.bag = shuffle(avail.map(function (g) { return g.id; }));
-    return gameById(S.bag.pop());
-  }
-
-  function pickParticipants(max) {
-    var us = shuffle(units().filter(function (u) { return u.members.some(function (m) { return m.on && !m.out; }); }));
-    if (us.length < 2) return [];
-    us.sort(function (a, b) { return (a.ref.plays || 0) - (b.ref.plays || 0); });
-    return us.slice(0, max).map(function (u) {
-      var ms = shuffle(u.members.filter(function (m) { return m.on && !m.out; }));
-      ms.sort(function (a, b) { return a.plays - b.plays; });
-      return { unit: u, player: ms[0] };
-    });
-  }
-
-  function startMini() {
-    var g = pickGame(); if (!g) return false;
-    var parts = pickParticipants(g.max); if (parts.length < 2) return false;
-    var used = {};
-    parts.forEach(function (pt) {
-      var c = pt.player.color;
-      if (used[c]) { for (var i = 0; i < COLORS.length; i++) if (!used[COLORS[i]]) { c = COLORS[i]; break; } }
-      used[c] = 1; pt.color = c; pt.dark = GK.darken(c);
-      if (pt.unit.ref !== pt.player) pt.unit.ref.plays = (pt.unit.ref.plays || 0) + 1;
-      pt.player.plays++;
-    });
-    S.mini = { game: g, parts: parts };
-    S.pad = parts.map(function (pt) { return pt.player.id; });
-    S.phase = 'intro'; S.cd = 5; S.label = '';
-    GK.sfx.go();
-    order.forEach(function (id) {
-      var k = S.pad.indexOf(id);
-      if (k >= 0) sendTo(id, { s: 'ready', game: g.name, color: parts[k].color });
-      else sendTo(id, { s: 'watch', team: teamInfo(P[id]) });
-    });
-    renderIntro();
-    clearInterval(S.timer);
-    S.timer = setInterval(function () {
-      S.cd--;
-      var el = $id('cd'); if (el) el.textContent = S.cd;
-      if (S.cd <= 0) { clearInterval(S.timer); launchMini(); }
-    }, 1000);
-    return true;
-  }
-
   function renderIntro() {
     var g = S.mini.game;
     root.innerHTML =
@@ -700,16 +434,15 @@
   }
 
   function launchMini() {
-    if (S.phase !== 'intro') return;
-    S.phase = 'mini';
+    if (S.phase !== 'mini' || !S.mini || S.pendingMini) return;
     var g = S.mini.game;
     var list = S.mini.parts.map(function (pt, i) {
       return { slot: i, name: pt.player.name.toUpperCase().slice(0, 10), color: pt.color, dark: pt.dark, acc: pt.player.acc };
     });
     // Rotate the worker across eligible phones. Other players remain controllers.
-    var eligible = S.mini.parts.filter(function (pt) { return pt.player.on && pt.player.worker; });
+    var eligible = S.mini.parts.filter(function (pt) { return pt.player.on && pt.player.worker && S.triedWorkers.indexOf(pt.player.id)<0; });
     eligible.sort(function (a, b) { return (a.player.work || 0) - (b.player.work || 0); });
-    if (eligible.length && startRemoteMini(list, eligible[0].player)) return;
+    if (eligible.length) { S.triedWorkers.push(eligible[0].player.id); if(startRemoteMini(list, eligible[0].player))return; }
     launchLocalMini(list);
   }
 
@@ -769,9 +502,9 @@
 
   function fallbackMini() {
     if (S.phase !== 'mini' || !S.remote) return;
-    var list = S.remote.list;
     stopRemoteMini();
-    launchLocalMini(list);
+    S.pad.forEach(function(id,i){sendTo(id,{s:'ready',game:S.mini.game.name,color:S.mini.parts[i].color});});
+    launchMini();
   }
 
   function onRemoteMini(m) {
@@ -819,19 +552,14 @@
   }, 500);
 
   function finishMini(res) {
-    if (S.phase !== 'mini') return;
+    if ((S.phase !== 'mini' && S.phase !== 'intro') || S.pendingMini) return;
+    S.pendingMini=true;
     stopRemoteMini();
-    S.phase = 'miniRes';
-    var rows = [];
-    if (res && res.ranking) {
-      res.ranking.forEach(function (idx, k) {
-        var pt = S.mini.parts[idx]; if (!pt) return;
-        rows.push({ place: res.places[k], name: pt.unit.name, color: pt.unit.color });
-      });
-    }
-    S.miniRes = rows;
-    S.pad = [];
-    order.forEach(function (id) { sendTo(id, idleMsg(P[id])); });
+    command('quiz_mini_done',{res:res||null});
+  }
+  function renderMiniResult() {
+    var rows=S.miniRows;
+    S.pad=[];
     try { if (window.PartyMusic) PartyMusic.play('menu'); } catch (e) { /* ignore */ }
     var rk = ranked();
     root.innerHTML =
@@ -848,33 +576,12 @@
   }
 
   /* ---------- Итоги ---------- */
-  function pct(p) { return p.asked ? Math.round(100 * p.ok / p.asked) : 0; }
-  function avg(p) { return p.ok ? p.tsum / p.ok : 0; }
-  function byOk() {
-    return allPlayers().filter(function (p) { return p.asked; }).sort(function (a, b) {
-      return b.ok - a.ok || (avg(a) || 99) - (avg(b) || 99);
-    });
-  }
-  function byFast() {
-    return allPlayers().filter(function (p) { return p.ok > 0; }).sort(function (a, b) {
-      return avg(a) - avg(b) || b.ok - a.ok;
-    });
-  }
-
-  function endMsg(p) {
-    var rk = ranked(), u = unitInfo(p, rk);
-    var place = u ? u.rank : 0;
-    return { s: 'end', ok: p.ok, asked: p.asked, pct: pct(p), pts: p.pts, place: place, u: unitInfo(p, rk), win: cfg.mode === 'last' && S.n0 > 1 && place === 1 };
-  }
-
+  function pct(p) {return p.pct||0;}
+  function avg(p) {return p.avg||0;}
   function showEnd() {
-    S.phase = 'end'; S.endTab = 'res';
-    clearInterval(S.timer);
-    stopMelody();
-    order.forEach(function (id) { sendTo(id, endMsg(P[id])); });
+    S.endTab='res';
     renderEnd();
     GK.sfx.win();
-    // Keep the results screen cheap to display on old TVs. A large static podium is the focus.
   }
 
   function podium(rk) {
@@ -903,8 +610,7 @@
     if (S.endTab === 'res') {
       body = '<div class="end-podium">' + podium(ranked()) + '</div>';
     } else {
-      var rows = allPlayers().sort(function (a, b) { return b.pts - a.pts; });
-      var ok = byOk().slice(0, 3), fast = byFast().slice(0, 3);
+      var rows=S.stats,ok=S.topOk,fast=S.topFast;
       body = '<div class="stats-layout"><div class="card scroll"><table class="tbl"><tr><th>#</th><th>' + t('cName') + '</th>' + (S.teams.length ? '<th>' + t('cTeam') + '</th>' : '') +
         '<th>' + t('cOk') + '</th><th>' + t('cPct') + '</th><th>' + t('cTime') + '</th><th>' + t('cPts') + '</th></tr>' +
         rows.map(function (p, i) {
@@ -926,7 +632,7 @@
   function downloadCSV() {
     var q = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
     var lines = [[t('cName'), t('cTeam'), t('cOk'), 'Asked', t('cPct'), t('cTime'), t('cPts')].map(q).join(',')];
-    allPlayers().sort(function (a, b) { return b.pts - a.pts; }).forEach(function (p) {
+    S.stats.forEach(function (p) {
       var tm = S.teams[p.team];
       lines.push([q(p.name), q(tm ? tm.name : ''), p.ok, p.asked, pct(p), p.ok ? avg(p).toFixed(2) : '', p.pts].join(','));
     });
@@ -937,7 +643,7 @@
   }
 
   /* ---------- New quiz, same room and phone connections ---------- */
-  function validQuiz(q) { return q && typeof q.id === 'string' && Array.isArray(q.questions) && q.questions.length; }
+  function validQuiz(q) { return q && typeof q.id === 'string' && typeof q.count === 'number' && q.count > 0; }
 
   function storeQuizLocation() {
     try {
@@ -946,24 +652,11 @@
     } catch (e) { /* older TV */ }
   }
 
-  function resetMatch() {
-    clearInterval(S.timer); stopMelody(); stopRemoteMini();
-    if (window.PartyGame && PartyGame.active()) PartyGame.stop();
-    S.started = false; S.teams = []; S.qi = 0; S.answers = {}; S.stake = {};
-    S.bag = []; S.pad = []; S.mini = null; S.miniRes = null; S.endTab = 'res'; S.outNow = [];
-    allPlayers().forEach(function (p) {
-      p.pts = p.ok = p.asked = p.tsum = p.plays = p.outRound = p.stake = p.lastN = p.panelN = 0;
-      p.askedQ = p.team = -1; p.out = false; p.last = p.inp = null;
-      p.c = { x: 0, y: 0, act: false, press: false };
-    });
-    sendAll({ s: 'lobby', team: null, reset: true });
-  }
-
   function showQuizPicker() {
-    resetMatch();
-    S.phase = 'pick'; S.picker = null; S.selecting = false;
-    root.innerHTML = '<div class="qs intro"><div class="gn">' + t('loading') + '</div></div>';
-    sendRaw({ t: 'quiz_list' });
+    command('quiz_reset');
+    S.phase='pick'; S.picker=null; S.selecting=false;
+    root.innerHTML='<div class="qs intro"><div class="gn">'+t('loading')+'</div></div>';
+    sendRaw({t:'quiz_list'});
   }
 
   function renderQuizPicker(list) {
@@ -1002,7 +695,7 @@
     else if (act === 'start') startGame();
     else if (act === 'skip') endQuestion();
     else if (act === 'next') afterResult();
-    else if (act === 'skipg') { clearInterval(S.timer); S.phase = 'mini'; finishMini(null); }
+    else if (act === 'skipg') finishMini(null);
     else if (act === 'afterMini') beginQuestion();
     else if (act === 'tab') { S.endTab = id; renderEnd(); }
     else if (act === 'csv') downloadCSV();
@@ -1062,22 +755,6 @@
     root.innerHTML = '<div class="qs intro"><div class="gn">' + t(message) + '</div><button class="kb" data-act="exit">' + t('exit') + '</button></div>';
   }
 
-  function prepareQuiz(q) {
-    quiz = q;
-    /* Перемешиваем ответы один раз, сохраняя порядок при переподключении. */
-    var bags = {};
-    quiz.questions.forEach(function (x) {
-      var k = x.o ? x.o.length : 0;
-      if (k < 3) return;
-      if (!bags[k] || !bags[k].length) { bags[k] = []; for (var i = 0; i < k; i++) bags[k].push(i); shuffle(bags[k]); }
-      var target = bags[k].pop();
-      var right = x.o[x.c];
-      var rest = shuffle(x.o.filter(function (_, i) { return i !== x.c; }));
-      rest.splice(target, 0, right);
-      x.o = rest; x.c = target;
-    });
-  }
-
   function boot() {
     if ((!guest && !token) || !quizId) { location.href = backTo; return; }
     try {
@@ -1086,14 +763,7 @@
       if (s && s.quiz === quizId) sess = s;
     } catch (e) { /* ignore */ }
     root.innerHTML = '<div class="qs intro"><div class="gn">' + t('loading') + '</div></div>';
-    if (guest) return connect();
-    fetch('/api/quizzes/' + encodeURIComponent(quizId), { headers: { Authorization: 'Bearer ' + token } })
-      .then(function (r) { if (r.status === 401) { location.href = '/teacher'; throw 0; } if (!r.ok) throw new Error('x'); return r.json(); })
-      .then(function (q) {
-        prepareQuiz(q);
-        connect();
-      })
-      .catch(function (e) { if (e !== 0) showError('loadErr'); });
+    connect();
   }
   boot();
 })();

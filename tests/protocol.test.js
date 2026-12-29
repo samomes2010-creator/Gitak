@@ -154,3 +154,61 @@ test('eight-phone room, guest quiz switching and authorized mini-game worker', {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('authoritative quiz continues without TV and resumes same room', {timeout:20000}, async () => {
+  const p=await port(),dir=fs.mkdtempSync(path.join(os.tmpdir(),'gitak-v2-'));
+  const child=spawn(process.execPath,['server.js'],{cwd:path.join(__dirname,'..'),
+    env:{...process.env,PORT:String(p),DATA_DIR:dir,DATABASE_URL:''},stdio:'ignore'});
+  const peers=[];
+  async function connect(){const peer=await new Peer('ws://127.0.0.1:'+p+'/ws').ready();peers.push(peer);return peer;}
+  try{
+    const base='http://127.0.0.1:'+p;
+    for(let i=0;i<100;i++){try{if((await fetch(base+'/health')).ok)break;}catch(_){}await delay(30);}
+    for(const asset of ['/quiz-match.js','/quiz-match%2ejs'])assert.equal((await fetch(base+asset)).status,404);
+    let host=await connect();
+    host.send({t:'guest_host',stockId:'stock-wonders',engine:2});
+    const room=await host.type('hosted');
+    assert.equal(room.state.phase,'lobby');assert.equal(room.quiz.questions,undefined);
+    const ids=Array.from({length:8},(_,i)=>'quizv2_'+i),phones=[];
+    for(const id of ids){
+      const phone=await connect();phones.push(phone);
+      phone.send({t:'join',engine:2,code:room.code,id,name:id,color:'#123456',worker:true});
+      await phone.type('joined');await host.next(m=>m.k==='join'&&m.id===id);
+    }
+    host.send({t:'quiz_begin',rev:room.state.rev,cfg:{secs:10,gameCount:0}});
+    const state=await host.next(m=>m.t==='quiz_state'&&m.phase==='q');
+    assert.equal(state.question.c,undefined);assert.equal(state.question.n,undefined);
+    const qs=await Promise.all(phones.map(ph=>ph.next(m=>m.t==='m'&&m.d.s==='q')));
+    assert(qs.every(m=>m.d.round===qs[0].d.round));
+    host.send({t:'all',d:{s:'r',ok:true,pts:1000000}});
+    await delay(50);
+    assert(phones.every(ph=>!ph.messages.some(m=>m.d&&m.d.s==='r')));
+    // Untrusted late/stale and duplicate messages are ignored.
+    phones[0].send({t:'ans',q:0,a:0,round:'old'});
+    await delay(50);
+    let q=qs[0].d;
+    function answer(q){return q.t==='num'?{t:'num',q:q.i,round:q.round,v:42}:{t:'ans',q:q.i,round:q.round,a:0};}
+    phones[0].send(answer(q));
+    await phones[0].next(m=>m.t==='m'&&m.d.s==='wait');
+    await delay(50);
+    assert.equal(host.messages.some(m=>m.k==='ans'||m.k==='num'),false);
+    host.close();
+    for(let i=1;i<8;i++)phones[i].send(answer(qs[i].d));
+    const reveals=await Promise.all(phones.map(ph=>ph.next(m=>m.t==='m'&&m.d.s==='r')));
+    assert(reveals.every(m=>m.d.answered&&m.d.total>=0&&m.d.total<=1000));
+    host=await connect();
+    host.send({t:'guest_host',stockId:'stock-wonders',engine:2,code:room.code,key:room.key});
+    const resumed=await host.type('hosted');
+    assert.equal(resumed.code,room.code);assert.equal(resumed.state.phase,'res');
+    assert.equal(resumed.state.players.length,8);assert.equal(resumed.state.players[0].pts,reveals[0].d.total);
+    host.send({t:'quiz_next',rev:state.rev}); // stale transition cannot advance
+    assert.equal((await host.type('quiz_state')).phase,'res');
+    host.send({t:'quiz_next',rev:resumed.state.rev});
+    const next=await host.next(m=>m.t==='quiz_state'&&m.phase==='q');
+    assert.equal(next.qi,1);
+  }finally{
+    for(const peer of peers)peer.close();
+    child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

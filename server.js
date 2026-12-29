@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
+const { QuizMatch } = require('./quiz-match');
 const STOCK = require('./stock').concat(require('./stock2'), require('./stock3'), require('./stock4'));
 const stockById = new Map(STOCK.map(q => [q.id, q]));
 
@@ -216,9 +217,11 @@ app.get(['/guest', '/guest.html'], (req, res) => res.send(guestPage));
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
 const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2?|ttf)$/i;
-const DENY = /^\/(?:server\.js|store\.js|stock\d?\.js|node_modules(?:\/|$)|tests(?:\/|$))/i;
+const DENY = /^\/(?:server\.js|quiz-match\.js|store\.js|stock\d?\.js|node_modules(?:\/|$)|tests(?:\/|$))/i;
 app.use((req, res, next) => {
-  if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();
+  let assetPath;
+  try { assetPath = decodeURIComponent(req.path); } catch (_) { return res.status(404).end(); }
+  if (DENY.test(assetPath) || !OK_EXT.test(assetPath)) return res.status(404).end();
   next();
 });
 app.use(express.static(ROOT, { dotfiles: 'deny', index: false, maxAge: 0 }));
@@ -268,10 +271,21 @@ function selectQuiz(room, id) {
   return { id: q.id, title: q.title, questions: q.questions };
 }
 
+function profilePhone(p) {
+  return {name:p.name,color:p.color,acc:p.acc,worker:p.worker,on:!!p.ws};
+}
+function createMatch(room, quiz) {
+  room.match = new QuizMatch(quiz, {
+    host: message => send(room.host, message),
+    phone: (id, d) => { const p = room.phones.get(id); if (p) send(p.ws,{t:'m',d}); }
+  });
+  for (const [id,p] of room.phones) room.match.updatePlayer(id,profilePhone(p));
+}
 function closeRoom(room, reason) {
   if (rooms.get(room.code) !== room) return;
   clearTimeout(room.closeTimer);
   stopMini(room);
+  if (room.match) room.match.destroy();
   if (room.host) room.host.room = null;
   room.phones.forEach(p => { send(p.ws, { t: 'closed', reason }); });
   rooms.delete(room.code);
@@ -297,6 +311,7 @@ function handle(ws, m) {
     if (m.code && rooms.has(String(m.code))) {
       r = rooms.get(String(m.code));
       if (r.key !== m.key || r.uid !== uid || (!!r.stockId !== !!stockId)) return send(ws, { t: 'err', reason: 'no_room' });
+      if (r.match && m.engine !== 2) return send(ws, {t:'err',reason:'no_room'});
       if (r.host && r.host !== ws) { r.host.room = null; try { r.host.close(); } catch (e) { /* ignore */ } }
       clearTimeout(r.closeTimer);
       stopMini(r);
@@ -307,10 +322,16 @@ function handle(ws, m) {
       r = { code: newCode(), key: newToken(), uid, stockId, host: null, phones: new Map(), limit: 8, mini: null, created: Date.now(), closeTimer: null };
       rooms.set(r.code, r);
     }
+    if (m.engine === 2 && !r.match) {
+      const q = selectQuiz(r, stock ? stock.id : m.quizId);
+      if (!q) { if (!r.host) closeRoom(r,'invalid_quiz'); return send(ws,{t:'err',reason:'notfound'}); }
+      createMatch(r,q);
+    }
     r.host = ws; ws.role = 'host'; ws.room = r;
     send(ws, {
       t: 'hosted', code: r.code, key: r.key,
-      quiz: stock ? { id: stock.id, title: stock.title, questions: stock.questions } : undefined,
+      state: r.match ? r.match.snapshot() : undefined,
+      quiz: r.match ? r.match.meta : stock ? { id: stock.id, title: stock.title, questions: stock.questions } : undefined,
       phones: [...r.phones].map(([id, p]) => ({ id, name: p.name, color: p.color, acc: p.acc, worker: !!p.worker, on: !!p.ws }))
     });
     r.phones.forEach(p => send(p.ws, { t: 'host_on' }));
@@ -326,7 +347,7 @@ function handle(ws, m) {
     if (!/^[A-Za-z0-9_-]{6,24}$/.test(id)) return send(ws, { t: 'err', reason: 'bad_id' });
     let p = r.phones.get(id);
     if (!p) {
-      if (r.phones.size >= (r.limit || MAX_PHONES)) return send(ws, { t: 'err', reason: 'full' });
+      if (r.phones.size >= (r.limit || MAX_PHONES) || (r.match && !r.match.canJoin(id))) return send(ws, { t: 'err', reason: 'full' });
       p = { ws: null };
       r.phones.set(id, p);
     } else if (p.ws && p.ws !== ws) {
@@ -338,9 +359,11 @@ function handle(ws, m) {
     p.color = cleanColor(m.color) || '#7c6cff';
     p.acc = cleanAcc(m.acc);
     p.worker = m.worker === true;
+    p.engine = m.engine === 2;
     p.ws = ws;
     ws.role = 'phone'; ws.room = r; ws.pid = id;
     send(ws, { t: 'joined', hostOn: !!(r.host && r.host.readyState === 1) });
+    if (r.match) r.match.updatePlayer(id,profilePhone(p),true);
     send(r.host, { t: 'p', k: 'join', id, name: p.name, color: p.color, acc: p.acc, worker: p.worker });
     return;
   }
@@ -354,8 +377,10 @@ function handle(ws, m) {
       p.name = cleanName(m.name);
       p.color = cleanColor(m.color) || p.color;
       p.acc = cleanAcc(m.acc);
+      if (room.match) room.match.updatePlayer(ws.pid,profilePhone(p));
       send(room.host, { t: 'p', k: 'info', id: ws.pid, name: p.name, color: p.color, acc: p.acc, worker: p.worker });
     } else if (m.t === 'in') {
+      if (room.match && room.match.phase !== 'mini') return;
       const now = Date.now();
       if (now - ws.lastIn < 15) return;
       ws.lastIn = now;
@@ -382,14 +407,23 @@ function handle(ws, m) {
             !ranking.every(i => Number.isInteger(i) && i >= 0 && i <= n) ||
             !places.every(i => Number.isInteger(i) && i >= 1 && i <= n + 1) ||
             !Array.from({length:n}, (_,i) => i).every(i => ranking.includes(i))) return;
-        send(room.host, { t: m.t, id: mini.id, ranking, places });
-        stopMini(room);
+        if (room.match) {
+          stopMini(room);
+          room.match.finishMini({ranking,places});
+        } else {
+          send(room.host, { t: m.t, id: mini.id, ranking, places });
+          stopMini(room);
+        }
       } else if (m.t === 'mini_sound') {
         if (MINI_SOUNDS.has(m.sound) && Date.now() - mini.lastSound >= 50) {
           mini.lastSound = Date.now();
           send(room.host, { t: m.t, id: mini.id, sound: m.sound });
         }
       } else stopMini(room, true);
+    } else if (room.match && ['ans','num','stk'].includes(m.t)) {
+      if (p.engine && typeof m.round !== 'string') return;
+      if (m.t === 'stk') room.match.stake(ws.pid,m);
+      else room.match.answer(ws.pid,m);
     } else if (m.t === 'ans') {
       send(room.host, { t: 'p', k: 'ans', id: ws.pid, q: num(m.q, 0, 999) | 0, a: num(m.a, 0, 3) | 0 });
     } else if (m.t === 'num') {
@@ -401,6 +435,7 @@ function handle(ws, m) {
       if (room.mini && room.mini.worker === ws.pid) stopMini(room, true);
       else if (room.mini) send(miniWorker(room), { t: 'mini_off', mini: room.mini.id, id: ws.pid });
       room.phones.delete(ws.pid);
+      if (room.match) room.match.disconnect(ws.pid,true);
       send(room.host, { t: 'p', k: 'leave', id: ws.pid });
       ws.room = null;
       try { ws.close(); } catch (e) { /* ignore */ }
@@ -410,18 +445,39 @@ function handle(ws, m) {
 
   if (ws.role === 'host' && room.host === ws) {
     if (m.t === 'room_limit') {
-      room.limit = m.limit === MAX_PHONES ? MAX_PHONES : 8;
+      if (!room.match || !room.match.started) room.limit = m.limit === MAX_PHONES ? MAX_PHONES : 8;
+    } else if (room.match && ['quiz_begin','quiz_next','quiz_skip','quiz_reset','quiz_mini_done'].includes(m.t)) {
+      const match=room.match;
+      if (m.rev !== match.rev) return send(ws,match.snapshot());
+      if (m.t === 'quiz_begin') {
+        if (!match.start(m.cfg && typeof m.cfg === 'object' ? m.cfg : {})) return send(ws,match.snapshot());
+        room.limit = match.solo ? 8 : MAX_PHONES;
+      } else if (m.t === 'quiz_next') match.next();
+      else if (m.t === 'quiz_skip') match.reveal();
+      else if (m.t === 'quiz_mini_done' && ['mini','intro'].includes(match.phase)) {
+        stopMini(room); match.finishMini(m.res);
+      } else if (m.t === 'quiz_reset' && ['end','lobby'].includes(match.phase)) {
+        for (const id of match.players.keys()) if (!room.phones.has(id)) match.players.delete(id);
+        match.setQuiz(match.quiz);
+      }
     } else if (m.t === 'quiz_list') {
       send(ws, { t: 'quiz_list', quizzes: roomQuizzes(room) });
     } else if (m.t === 'quiz_select') {
-      const q = typeof m.id === 'string' && selectQuiz(room, m.id);
-      send(ws, q ? { t: 'quiz_selected', quiz: q } : { t: 'quiz_error' });
+      const q = (!room.match || room.match.phase === 'lobby') && typeof m.id === 'string' && selectQuiz(room, m.id);
+      if (!q) return send(ws,{t:'quiz_error'});
+      if (room.match) {
+        room.match.setQuiz(q);
+        send(ws,{t:'quiz_selected',quiz:room.match.meta});
+      } else send(ws,{t:'quiz_selected',quiz:q});
     } else if (m.t === 'mini_start') {
       const id = m.id, worker = room.phones.get(m.worker);
       const ids = Array.isArray(m.ids) ? m.ids : [], players = m.players;
+      if (room.match && (room.match.phase !== 'mini' || room.match.mini.game !== m.game ||
+          ids.length !== room.match.mini.parts.length ||
+          !ids.every((pid,i)=>pid === room.match.mini.parts[i].player.id))) return send(ws,{t:'mini_lost',id});
       if (!Number.isSafeInteger(id) || !MINI_GAMES.has(m.game) || !worker || !worker.worker || !worker.ws ||
           ids.length < 2 || ids.length > 8 || new Set(ids).size !== ids.length || !ids.includes(m.worker) ||
-          !ids.every(pid => room.phones.has(pid)) || !Array.isArray(players) || players.length !== ids.length || !players.every(p => p && typeof p === 'object')) {
+          !ids.every(pid => room.phones.has(pid) || (room.match && room.match.players.has(pid))) || !Array.isArray(players) || players.length !== ids.length || !players.every(p => p && typeof p === 'object')) {
         return send(ws, { t: 'mini_lost', id });
       }
       stopMini(room);
@@ -431,15 +487,17 @@ function handle(ws, m) {
         dark: cleanColor(p.dark) || '#3b2b75', acc: cleanAcc(p.acc)
       }));
       send(worker.ws, { t: 'mini_start', id, game: m.game, ids, players: list,
-        online: ids.map(pid => !!room.phones.get(pid).ws) });
+        online: ids.map(pid => !!(room.phones.get(pid) && room.phones.get(pid).ws)) });
     } else if (m.t === 'mini_stop') {
       if (room.mini && room.mini.id === m.id) stopMini(room);
     } else if (m.t === 'mini_pause') {
       if (room.mini && room.mini.id === m.id) send(miniWorker(room), { t: m.t, id: m.id, paused: m.paused === true });
     } else if (m.t === 'to') {
+      if (room.match && (room.match.phase !== 'mini' || !m.d || !['pad','ready','watch','out'].includes(m.d.s))) return;
       const p = room.phones.get(String(m.id));
       if (p && m.d && JSON.stringify(m.d).length < 4000) send(p.ws, { t: 'm', d: m.d });
     } else if (m.t === 'all') {
+      if (room.match) return;
       if (m.d && JSON.stringify(m.d).length < 4000) room.phones.forEach(p => send(p.ws, { t: 'm', d: m.d }));
     } else if (m.t === 'kick') {
       const p = room.phones.get(String(m.id));
@@ -448,6 +506,7 @@ function handle(ws, m) {
         if (p.ws) { p.ws.room = null; try { p.ws.close(); } catch (e) { /* ignore */ } }
         if (room.mini && room.mini.worker === String(m.id)) stopMini(room, true);
         room.phones.delete(String(m.id));
+        if (room.match) room.match.disconnect(String(m.id),true);
       }
     } else if (m.t === 'close') {
       closeRoom(room, 'ended');
@@ -468,6 +527,7 @@ function onClose(ws) {
     const p = room.phones.get(ws.pid);
     if (p && p.ws === ws) {
       p.ws = null;
+      if (room.match) room.match.disconnect(ws.pid);
       if (room.mini && room.mini.worker === ws.pid) stopMini(room, true);
       else if (room.mini) send(miniWorker(room), { t: 'mini_off', mini: room.mini.id, id: ws.pid });
       send(room.host, { t: 'p', k: 'off', id: ws.pid });

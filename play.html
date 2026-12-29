@@ -199,7 +199,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   /* ---------- Вопрос ---------- */
   function showQuestion(d) {
     view = 'q'; stopPad(); clearInterval(timer);
-    cur = { q: d.i, t0: performance.now(), lim: d.lim };
+    cur = { q: d.i, t0: performance.now(), lim: d.lim, duration: d.duration || d.lim, round: d.round };
     var isNum = d.t === 'num', two = !isNum && d.o.length === 2;
     var mediaH = d.m ? '<div class="md">' + GK.media(d.m) + (d.m.k === 'melody' ? '<div class="mut">' + t('listen') + '</div>' : '') + '</div>' : '';
     var body = isNum
@@ -207,16 +207,16 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       : '<div class="ans' + (two ? ' two' : '') + '">' + d.o.map(function (o, j) {
           return '<button class="o' + j + '" data-j="' + j + '"><b>' + LET[j] + '</b><span>' + esc(o) + '</span></button>';
         }).join('') + '</div>';
-    app.innerHTML = '<div class="q"><div class="top"><span>' + t('q', d.i + 1, d.n) + '</span><span id="lt">' + d.lim + '</span></div>' +
+    app.innerHTML = '<div class="q"><div class="top"><span>' + t('q', d.i + 1, d.n) + '</span><span id="lt">' + Math.ceil(d.lim) + '</span></div>' +
       '<div class="bar"><i id="lb"></i></div>' + mediaH + '<div class="tx">' + esc(d.text) + '</div>' + body + '</div>';
     if (isNum) {
       var go = function () {
         if (view !== 'q') return;
         var inp = document.getElementById('nv');
         var v = parseFloat(String(inp.value).replace(/\s/g, '').replace(',', '.'));
-        if (!isFinite(v)) { inp.style.borderColor = '#ff4d6d'; return; }
+        if (!isFinite(v) || Math.abs(v) > 1e12) { inp.style.borderColor = '#ff4d6d'; return; }
         vib(30);
-        send({ t: 'num', q: cur.q, v: v });
+        send({ t: 'num', q: cur.q, round: cur.round, v: v });
         showWait(t('accepted'));
       };
       document.getElementById('nsend').onclick = go;
@@ -226,7 +226,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
         b.onclick = function () {
           if (view !== 'q') return;
           vib(30);
-          send({ t: 'ans', q: cur.q, a: +b.getAttribute('data-j') });
+          send({ t: 'ans', q: cur.q, round: cur.round, a: +b.getAttribute('data-j') });
           showWait(t('accepted'));
         };
       });
@@ -235,7 +235,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       var left = Math.max(0, cur.lim - (performance.now() - cur.t0) / 1000);
       var a = document.getElementById('lt'), b = document.getElementById('lb');
       if (a) a.textContent = Math.ceil(left);
-      if (b) b.style.width = (left / cur.lim * 100) + '%';
+      if (b) b.style.width = (left / cur.duration * 100) + '%';
     }, 200);
   }
 
@@ -310,8 +310,8 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   function showStake(d) {
     view = 'stake'; stopPad(); clearInterval(timer);
     var opts = [['sSafe', 'sSafeD', '#3ddc84'], ['sRisk', 'sRiskD', '#ffb703'], ['sAll', 'sAllD', '#ff4d6d']];
-    cur = { q: d.i, t0: performance.now(), lim: d.lim };
-    app.innerHTML = '<div class="q"><div class="top"><span>' + t('q', d.i + 1, d.n) + '</span><span id="lt">' + d.lim + '</span></div>' +
+    cur = { q: d.i, t0: performance.now(), lim: d.lim, duration: d.duration || d.lim, round: d.round };
+    app.innerHTML = '<div class="q"><div class="top"><span>' + t('q', d.i + 1, d.n) + '</span><span id="lt">' + Math.ceil(d.lim) + '</span></div>' +
       '<div class="bar"><i id="lb"></i></div><div class="tx">🎲 ' + t('stakeT') + ' · ' + d.total + ' ' + t('pts') + '</div>' +
       '<div class="ans two">' + opts.map(function (o, i) {
         return '<button data-v="' + i + '" style="background:' + o[2] + '"><span>' + t(o[0]) + '<br><small style="font-size:16px">' + t(o[1]) + '</small></span></button>';
@@ -319,14 +319,14 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     each('.ans button', function (b) {
       b.onclick = function () {
         if (view !== 'stake') return;
-        vib(30); send({ t: 'stk', v: +b.getAttribute('data-v') }); showWait(t('stakeOk'));
+        vib(30); send({ t: 'stk', q: cur.q, round: cur.round, v: +b.getAttribute('data-v') }); showWait(t('stakeOk'));
       };
     });
     timer = setInterval(function () {
       var left = Math.max(0, cur.lim - (performance.now() - cur.t0) / 1000);
       var a = document.getElementById('lt'), b = document.getElementById('lb');
       if (a) a.textContent = Math.ceil(left);
-      if (b) b.style.width = (left / cur.lim * 100) + '%';
+      if (b) b.style.width = (left / cur.duration * 100) + '%';
     }, 200);
   }
 
@@ -354,7 +354,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = function () {
       retry = 0; banner.style.display = 'none';
-      send({ t: 'join', code: room, id: me.id, name: me.name, color: me.color, acc: me.acc, worker: !!(window.GitakWorker && GitakWorker.capable()) });
+      send({ t: 'join', engine: 2, code: room, id: me.id, name: me.name, color: me.color, acc: me.acc, worker: !!(window.GitakWorker && GitakWorker.capable()) });
     };
     ws.onmessage = function (ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
     ws.onclose = function () {
