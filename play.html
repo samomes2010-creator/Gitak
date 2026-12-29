@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#3a47c9">
 <title>Գիտակ</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="fonts/armenian.css">
+<link rel="stylesheet" href="style.css?v=3">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#2a2f9e;color:#fff;font-family:inherit;font-weight:900;
+html,body{margin:0;height:100%;overflow:hidden;background:#2a2f9e;color:#fff;font-weight:900;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#app{position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column}
 .scr{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
   padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));text-align:center;
   background:radial-gradient(circle at 20% 0%,#5b8cff 0%,#3a47c9 45%,#241a6b 100%);text-shadow:0 3px 0 rgba(20,10,70,.3)}
@@ -70,7 +71,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
 <body>
 <div id="banner"></div>
 <div id="app"></div>
-<script src="common.js"></script>
+<script src="common.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -104,7 +105,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   function saveMe() { try { localStorage.setItem('gitak_me', JSON.stringify(me)); } catch (e) { /* ignore */ } }
   saveMe();
 
-  var room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
+  var room = (GK.queryParam('room') || '').toUpperCase().slice(0, 4);
   var ws = null, retry = 0, closed = false, joined = false, view = '', team = null, editing = false;
   var cur = { q: null, t0: 0, lim: 20 }, timer = 0, padOn = false, pad = { x: 0, y: 0, a: 0, n: 0 };
 
@@ -120,18 +121,21 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       '<div class="sw">' + GK.COLORS.map(function (c) { return '<i data-c="' + c + '" class="' + (c === me.color ? 'on' : '') + '" style="background:' + c + '"></i>'; }).join('') + '</div>' +
       '<div class="ac">' + GK.ACCS.map(function (a) { return '<b data-a="' + a.id + '" class="' + (a.id === me.acc ? 'on' : '') + '">' + a.icon + '</b>'; }).join('') + '</div>';
   }
+  function each(selector, fn) {
+    Array.prototype.forEach.call(app.querySelectorAll(selector), fn);
+  }
   function bindEditor() {
-    app.querySelectorAll('.sw i').forEach(function (el) {
+    each('.sw i', function (el) {
       el.onclick = function () { me.color = el.getAttribute('data-c'); refreshEditor(); };
     });
-    app.querySelectorAll('.ac b').forEach(function (el) {
+    each('.ac b', function (el) {
       el.onclick = function () { me.acc = el.getAttribute('data-a'); refreshEditor(); };
     });
   }
   function refreshEditor() {
     document.getElementById('prev').innerHTML = GK.blobHTML({ color: me.color, acc: me.acc }, 120);
-    app.querySelectorAll('.sw i').forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-c') === me.color); });
-    app.querySelectorAll('.ac b').forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-a') === me.acc); });
+    each('.sw i', function (el) { el.classList.toggle('on', el.getAttribute('data-c') === me.color); });
+    each('.ac b', function (el) { el.classList.toggle('on', el.getAttribute('data-a') === me.acc); });
   }
 
   function showJoin(err) {
@@ -204,7 +208,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       document.getElementById('nsend').onclick = go;
       document.getElementById('nv').onkeydown = function (e) { if (e.key === 'Enter') go(); };
     } else {
-      app.querySelectorAll('.ans button').forEach(function (b) {
+      each('.ans button', function (b) {
         b.onclick = function () {
           if (view !== 'q') return;
           vib(30);
@@ -298,7 +302,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       '<div class="ans two">' + opts.map(function (o, i) {
         return '<button data-v="' + i + '" style="background:' + o[2] + '"><span>' + t(o[0]) + '<br><small style="font-size:16px">' + t(o[1]) + '</small></span></button>';
       }).join('') + '</div></div>';
-    app.querySelectorAll('.ans button').forEach(function (b) {
+    each('.ans button', function (b) {
       b.onclick = function () {
         if (view !== 'stake') return;
         vib(30); send({ t: 'stk', v: +b.getAttribute('data-v') }); showWait(t('stakeOk'));

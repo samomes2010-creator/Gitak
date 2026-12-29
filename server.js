@@ -193,7 +193,7 @@ app.delete('/api/quizzes/:id', auth, (req, res) => {
 /* ---------- Страницы и статика ---------- */
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
-const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2)$/i;
+const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2?|ttf)$/i;
 const DENY = /^\/(server|store|stock\d?)\.js$/i;
 app.use((req, res, next) => {
   if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();

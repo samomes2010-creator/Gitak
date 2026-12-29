@@ -1,0 +1,20 @@
+/* Noto Sans Armenian 2.005 (SIL OFL 1.1, see OFL.txt).
+   Keep a TrueType fallback for older TV browsers. */
+@font-face {
+  font-family: "Gitak Armenian";
+  src: url("NotoSansArmenian-Regular.woff") format("woff"),
+       url("NotoSansArmenian-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0530-058F, U+FB13-FB17;
+}
+@font-face {
+  font-family: "Gitak Armenian";
+  src: url("NotoSansArmenian-Bold.woff") format("woff"),
+       url("NotoSansArmenian-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0530-058F, U+FB13-FB17;
+}

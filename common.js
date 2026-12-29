@@ -49,6 +49,19 @@
     });
   }
 
+  /* Старые версии Opera TV не поддерживают URLSearchParams. */
+  function queryParam(name) {
+    if (w.URLSearchParams) return new w.URLSearchParams(w.location.search).get(name);
+    var pairs = w.location.search.slice(1).split('&');
+    for (var i = 0; i < pairs.length; i++) {
+      var parts = pairs[i].split('=');
+      if (parts.shift() !== name) continue;
+      try { return decodeURIComponent(parts.join('=').replace(/\+/g, ' ')); }
+      catch (e) { return null; }
+    }
+    return null;
+  }
+
   function blobHTML(p, size) {
     var bl = (Math.random() * 3).toFixed(1) + 's';
     return '' +
@@ -67,29 +80,28 @@
 
   /* ---------- Звуки (синтез, без файлов) ---------- */
   var AC = null;
-  function actx() {
+  function effectsOutput() {
+    if (w.PartyMusic) return w.PartyMusic.effectsOutput();
+    /* На странице игрока нет музыкального движка. */
     if (!AC) {
       var C = w.AudioContext || w.webkitAudioContext;
       if (!C) return null;
       try { AC = new C(); } catch (e) { return null; }
     }
     try { if (AC.state === 'suspended') AC.resume(); } catch (e) { /* ignore */ }
-    return AC;
-  }
-  function volume() {
-    var l = w.PartyMusic && w.PartyMusic.level ? w.PartyMusic.level() : 0;
-    return l >= 2 ? 0 : (l === 1 ? 0.4 : 1);
+    return AC.destination;
   }
   function tone(freq, t0, dur, type, gain) {
-    var ac = actx(), v = volume();
-    if (!ac || !v) return null;
+    var out = effectsOutput();
+    if (!out) return null;
+    var ac = out.context;
     var o = ac.createOscillator(), g = ac.createGain();
     o.type = type || 'triangle'; o.frequency.value = freq;
-    var a = ac.currentTime + t0, peak = (gain || 0.2) * v;
+    var a = ac.currentTime + t0, peak = gain || 0.2;
     g.gain.setValueAtTime(0.0001, a);
     g.gain.exponentialRampToValueAtTime(peak, a + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, a + Math.max(0.05, dur));
-    o.connect(g); g.connect(ac.destination);
+    o.connect(g); g.connect(out);
     o.start(a); o.stop(a + dur + 0.05);
     return o;
   }
@@ -171,6 +183,6 @@
     return '';
   }
 
-  w.GK = { COLORS: COLORS, ACCS: ACCS, darken: darken, esc: esc, blobHTML: blobHTML,
+  w.GK = { COLORS: COLORS, ACCS: ACCS, darken: darken, esc: esc, queryParam: queryParam, blobHTML: blobHTML,
     sfx: sfx, melody: { play: playMelody, parse: parseMelody }, flag: flagSVG, media: media };
 })(window);

@@ -11,7 +11,7 @@
   var SC = CW / W;
   var TAU = Math.PI * 2;
   var INK = '#2b1b6b';
-  var FONT = '"Arial Rounded MT Bold","Trebuchet MS","Segoe UI",Roboto,Arial,sans-serif';
+  var FONT = '"Gitak Armenian","Arial Rounded MT Bold","Trebuchet MS","Segoe UI",Roboto,Arial,sans-serif';
 
   function $(id) { return document.getElementById(id); }
 
@@ -42,20 +42,11 @@
   if (isTouch) body.classList.add('touch');
 
   /* ---------- Звук (WebAudio, без файлов) ---------- */
-  var AC = null;
-  function unlockAudio() {
-    if (!AC) {
-      var C = window.AudioContext || window.webkitAudioContext;
-      if (C) { try { AC = new C(); } catch (e) { AC = null; } }
-    }
-    if (AC && AC.state === 'suspended') AC.resume();
-  }
-  ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) {
-    document.addEventListener(ev, unlockAudio, { passive: true });
-  });
-
   function tone(f, d, type, vol, slide, delay) {
-    if (!AC || AC.state !== 'running') return;
+    var out = window.PartyMusic && PartyMusic.effectsOutput();
+    if (!out) return;
+    var AC = out.context;
+    if (AC.state && AC.state !== 'running') return;
     var t = AC.currentTime + (delay || 0);
     var o = AC.createOscillator();
     var g = AC.createGain();
@@ -65,7 +56,7 @@
     g.gain.setValueAtTime(vol || 0.12, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + d);
     o.connect(g);
-    g.connect(AC.destination);
+    g.connect(out);
     o.start(t);
     o.stop(t + d + 0.03);
   }
@@ -687,12 +678,11 @@
   }
 
   panel.addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-gp]') : null;
+    var b = e.target.closest ? e.target.closest('[data-gp]') : e.target;
     if (!b) return;
     var a = b.getAttribute('data-gp');
     if (a === 'resume') resume();
     else if (a === 'rematch') rematch();
-    else if (a === 'music') { if (window.PartyMusic) PartyMusic.cycle(); }
     else if (a === 'next') next();
     else if (a === 'lobby') exit('lobby');
     else if (a === 'games') exit('games');

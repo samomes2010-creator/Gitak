@@ -96,8 +96,7 @@
   var P = {}, order = [];
   var quiz = null, ws = null, sess = null, retry = 0, roomCode = '', started = false;
   var token = localStorage.getItem('gitak_token');
-  var params = new URLSearchParams(location.search);
-  var quizId = params.get('quiz') || sessionStorage.getItem('gitak_quiz') || '';
+  var quizId = GK.queryParam('quiz') || sessionStorage.getItem('gitak_quiz') || '';
 
   function $id(id) { return document.getElementById(id); }
   function shuffle(a) {
@@ -800,7 +799,8 @@
 
   /* ---------- Клики ---------- */
   root.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-act]'); if (!el) return;
+    var el = e.target.closest ? e.target.closest('[data-act]') : e.target;
+    if (!el) return;
     var act = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (act === 'kick') { sendRaw({ t: 'kick', id: id }); delete P[id]; order.splice(order.indexOf(id), 1); updateLobby(); }
     else if (act === 'cfg') {
@@ -826,6 +826,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target === $id('snd-btn') || e.target === $id('fs-btn')) return;
     if (S.phase === 'res') afterResult();
     else if (S.phase === 'miniRes') beginQuestion();
   });

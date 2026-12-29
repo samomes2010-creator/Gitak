@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Գիտակ — ուսուցչի կաբինետ</title>
+<link rel="stylesheet" href="fonts/armenian.css">
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:"Noto Sans Armenian","Sylfaen","Mshtakan",system-ui,sans-serif;font-weight:700;color:#1c1546;
+body{margin:0;min-height:100vh;font-family:"Gitak Armenian","Noto Sans Armenian","Sylfaen","Mshtakan",system-ui,sans-serif;font-weight:700;color:#1c1546;
   background:radial-gradient(circle at 20% 0%,#5b8cff 0%,#3a47c9 45%,#241a6b 100%) fixed}
 #app{max-width:980px;margin:0 auto;padding:22px 16px 60px}
 h1{color:#fff;font-size:36px;margin:0}
@@ -132,7 +133,8 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
   }
 
   app.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-a]'); if (!b) return;
+    var b = e.target.closest ? e.target.closest('[data-a]') : e.target;
+    if (!b) return;
     var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
     if (a === 'start') { sessionStorage.removeItem('gitak_room'); location.href = '/host?quiz=' + id; }
     else if (a === 'edit') openEditor(id);
@@ -192,7 +194,7 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
 
   function readEditor() {
     ed.title = document.getElementById('ti').value;
-    document.querySelectorAll('.q[data-i]').forEach(function (el) {
+    Array.prototype.forEach.call(document.querySelectorAll('.q[data-i]'), function (el) {
       var i = +el.getAttribute('data-i'), q = ed.questions[i];
       q.q = el.querySelector('.qt').value;
       var qm = el.querySelector('.qm');
@@ -201,7 +203,7 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
         q.n = el.querySelector('.nn').value; q.r = el.querySelector('.nr').value; q.u = el.querySelector('.nu').value;
         return;
       }
-      el.querySelectorAll('.ot').forEach(function (inp) { q.o[+inp.getAttribute('data-j')] = inp.value; });
+      Array.prototype.forEach.call(el.querySelectorAll('.ot'), function (inp) { q.o[+inp.getAttribute('data-j')] = inp.value; });
       var r = el.querySelector('input[type=radio]:checked'); q.c = r ? +r.value : 0;
     });
   }

@@ -1,8 +1,8 @@
 /* =====================================================
    PARTY ARENA — music.js
    Фоновая музыка на Web Audio (без файлов): секвенсор с басом,
-   арпеджио, мелодией и ударными. Громкость: 3 уровня (вкл / тише / выкл).
-   API: PartyMusic.play(name|null), jingle(), duck(bool), cycle(), level()
+   арпеджио, мелодией и ударными. Общий выход для музыки и эффектов.
+   API: PartyMusic.play(name|null), jingle(), duck(bool), toggleMute(), effectsOutput()
    ===================================================== */
 (function () {
   'use strict';
@@ -120,13 +120,14 @@
   });
 
   /* ---------- Состояние ---------- */
-  var lvl = 0;
+  var lvl = 0, lastAudible = 0;
   try {
     var sv = parseInt(localStorage.getItem(KEY), 10);
     if (sv >= 0 && sv < LEVELS.length) lvl = sv;
+    if (lvl === 1 || (lvl === 2 && localStorage.getItem(KEY + '.audible') === '1')) lastAudible = 1;
   } catch (e) { /* хранилище недоступно */ }
 
-  var AC = null, master = null;
+  var AC = null, master = null, output = null;
   var want = null;       /* какая мелодия должна играть */
   var cur = null;        /* играющий экземпляр */
   var timer = null;
@@ -147,10 +148,11 @@
     return t.root + t.scale[idx] + 12 * oct;
   }
 
-  function target() { return LEVELS[lvl] * MASTER * (ducked ? DUCK : 1); }
+  function target() { return MASTER * (ducked ? DUCK : 1); }
 
   function buildChain(c, dest) {
     var m = c.createGain();
+    if (!c.createDynamicsCompressor) { m.connect(dest); return m; }
     var comp = c.createDynamicsCompressor();
     m.connect(comp); comp.connect(dest);
     return m;
@@ -161,10 +163,18 @@
       var C = window.AudioContext || window.webkitAudioContext;
       if (!C) return null;
       try { AC = new C(); } catch (e) { AC = null; return null; }
-      master = buildChain(AC, AC.destination);
+      /* Единственный выход на динамики, включая уже запланированные звуки. */
+      output = AC.createGain();
+      output.gain.value = LEVELS[lvl];
+      output.connect(AC.destination);
+      master = buildChain(AC, output);
       master.gain.value = target();
     }
     return AC;
+  }
+
+  function effectsOutput() {
+    return lvl !== 2 && getCtx() ? output : null;
   }
 
   /* ---------- Голоса ---------- */
@@ -279,7 +289,7 @@
     tick();
   }
 
-  function sync() { begin(trackName(want)); }
+  function sync() { begin(lvl === 2 ? null : trackName(want)); }
 
   /* ---------- Публичное API ---------- */
   function play(name) {
@@ -293,6 +303,7 @@
     var c = AC;
     if (!c || c.state !== 'running') return;
     want = null; sync();
+    if (lvl === 2) return;
     var dest = master;
     var inst = makeInst(c, 'menu', dest, c.currentTime);
     var t = c.currentTime + 0.05, T = TRACKS.menu;
@@ -309,29 +320,52 @@
   }
 
   function refreshUI() {
-    var els = document.querySelectorAll('.snd-ico');
-    for (var i = 0; i < els.length; i++) els[i].textContent = ICONS[lvl];
     var bs = document.querySelectorAll('[data-music]');
     for (var j = 0; j < bs.length; j++) {
-      bs[j].setAttribute('aria-label', 'Երաժշտություն՝ ' + (lvl === 0 ? 'միացված' : lvl === 1 ? 'ավելի հանգիստ' : 'անջատված'));
+      bs[j].setAttribute('aria-pressed', String(lvl === 2));
+      bs[j].title = lvl === 2 ? 'Միացնել ձայնը' : 'Անջատել ձայնը';
     }
   }
 
-  function cycle() {
-    lvl = (lvl + 1) % LEVELS.length;
-    try { localStorage.setItem(KEY, String(lvl)); } catch (e) { /* не страшно */ }
-    if (master && AC) master.gain.setTargetAtTime(target(), AC.currentTime, 0.05);
+  function setLevel(level) {
+    lvl = level;
+    if (lvl !== 2) lastAudible = lvl;
+    if (output) output.gain.value = LEVELS[lvl];
+    try {
+      localStorage.setItem(KEY, String(lvl));
+      if (lvl === 2) localStorage.setItem(KEY + '.audible', String(lastAudible));
+    } catch (e) { /* Хранилище может быть отключено. */ }
     refreshUI();
+    if (AC && AC.state === 'running') sync();
     return lvl;
+  }
+
+  function cycle() { return setLevel((lvl + 1) % LEVELS.length); }
+  function toggleMute() { return setLevel(lvl === 2 ? lastAudible : 2); }
+
+  function bindControls() {
+    /* Иконки не зависят от поддержки эмодзи на телевизоре. */
+    var icon = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+      '<path fill="currentColor" stroke="none" d="M2 8h4l6-5v18l-6-5H2z"/>' +
+      '<path class="sound-on" d="M15 8a6 6 0 0 1 0 8M18 4a11 11 0 0 1 0 16"/>' +
+      '<path class="sound-off" d="M16 9l6 6m0-6-6 6"/></svg>';
+    var buttons = document.querySelectorAll('[data-music]');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].innerHTML = icon;
+      buttons[i].addEventListener('click', toggleMute);
+    }
+    refreshUI();
   }
 
   /* Первый жест пользователя разрешает звук */
   function unlock() {
+    if (lvl === 2) return;
     var c = getCtx();
     if (!c) return;
-    if (c.state === 'suspended') {
+    if (c.state === 'suspended' && c.resume) {
       var p = c.resume();
-      if (p && p.then) p.then(sync); else setTimeout(sync, 50);
+      if (p && p.then) p.then(sync, function () { /* Повторим при следующем жесте. */ });
+      else setTimeout(sync, 50);
     } else sync();
   }
   ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) {
@@ -340,8 +374,8 @@
 
   document.addEventListener('visibilitychange', function () {
     if (!AC) return;
-    if (document.hidden) { if (AC.state === 'running') AC.suspend(); }
-    else if (AC.state === 'suspended') AC.resume().then(sync);
+    if (document.hidden) { if (AC.state === 'running' && AC.suspend) AC.suspend(); }
+    else if (AC.state === 'suspended') unlock();
   });
 
   /* Для тестов: отрисовать мелодию офлайн и вернуть сэмплы */
@@ -359,6 +393,8 @@
     play: play,
     jingle: jingle,
     duck: duck,
+    toggleMute: toggleMute,
+    effectsOutput: effectsOutput,
     cycle: cycle,
     level: function () { return lvl; },
     icon: function () { return ICONS[lvl]; },
@@ -367,6 +403,6 @@
     _render: renderOffline
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshUI);
-  else refreshUI();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindControls);
+  else bindControls();
 })();
