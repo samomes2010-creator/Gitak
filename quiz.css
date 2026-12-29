@@ -138,3 +138,53 @@ body.touch #pad{display:none!important}
 .confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:20}
 .confetti i{position:absolute;top:-30px;width:14px;height:22px;border-radius:3px;animation:conf linear forwards}
 @keyframes conf{to{top:112%;margin-left:80px}}
+
+/* A single full-width podium, with detailed results on the separate statistics tab. */
+.end-podium{display:flex;flex:1;min-height:0;align-items:flex-end;justify-content:center}
+.end-podium .podium{width:100%;max-width:1560px;margin:0 0 8px;gap:28px}
+.end-podium .pcol{width:31%;max-width:490px}
+.end-podium .pav{height:150px}
+.end-podium .tdot{width:126px;height:126px;border-width:8px}
+.end-podium .pnm{font-size:52px;line-height:1.18;width:100%;text-align:center}
+.end-podium .psc{font-size:44px;line-height:1.2;margin-bottom:10px}
+.end-podium .pblk{border-width:8px;border-bottom:0;border-radius:32px 32px 0 0;font-size:112px}
+.stats-layout{display:flex;flex:1;min-height:0;gap:22px}
+.stats-layout>.scroll{min-width:0;height:auto}
+.stats-side{flex:0 0 470px;display:flex;flex-direction:column;gap:18px;min-height:0;overflow:auto}
+.stats-side .card{height:auto;min-height:0;padding:20px}
+.stats-side h3.t{font-size:30px}
+.stats-side .lbrow{font-size:26px;padding:8px 10px;margin-bottom:6px;gap:10px}
+.stats-layout .tbl{font-size:29px}
+.stats-layout .tbl th{font-size:22px}
+
+/* Eight names fit in the lobby without an additional scroll for a normal match. */
+#format{margin-bottom:10px}
+.lob #gamehint{font-size:20px;line-height:1.2;margin-top:8px}
+.lob .players{gap:8px}
+.lob .chip{width:130px;padding:7px 4px}
+.lob .chip .av{height:72px}
+.lob .chip .nm{max-width:120px;font-size:23px}
+.gt[disabled]{opacity:.26;cursor:default}
+
+/* In-room quiz selection; the room and the QR code do not change. */
+.picker-room{font-size:52px;color:#ffd23f}
+.pick-grid{flex:1;min-height:0;overflow:auto;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:flex-start}
+.quiz-pick{width:32%;margin:0 .66% 16px;padding:22px 24px;min-height:138px;border:4px solid rgba(255,255,255,.32);
+  border-radius:26px;background:rgba(255,255,255,.13);text-align:left;display:flex;flex-direction:column;justify-content:center}
+.quiz-pick b{font-size:32px;line-height:1.15;word-break:break-word}
+.quiz-pick small{font-size:24px;color:#ffd23f;margin-top:8px}
+#pickerror{min-height:34px;font-size:28px}
+
+/* In phone-rendered mode the TV displays JPEG frames instead of running the game canvas. */
+#remote-game{display:none;position:absolute;top:0;left:0;right:0;bottom:0}
+#game-layer.remote #remote-game{display:block}
+#game-layer.remote #game-canvas{display:none}
+#remote-frame{width:100%;height:100%;display:block;object-fit:contain}
+#remote-status{position:absolute;top:48%;left:0;right:0;text-align:center;font-size:48px;color:#fff}
+#remote-menu{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(20,12,58,.85);
+  flex-direction:column;align-items:center;justify-content:center;gap:24px;font-size:44px}
+#remote-menu button{min-width:420px}
+#game-layer.remote .btn-pause{z-index:2}
+/* Keep the pause control clear of the eighth score tile. */
+#game-layer .btn-pause{top:auto;bottom:25px;right:30px;width:76px;height:76px;font-size:29px;opacity:.92}
+#remote-menu [data-music]{min-width:0;width:110px;padding:8px 0}

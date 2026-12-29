@@ -172,8 +172,8 @@
         var m = teams[t], s = t === 0 ? -1 : 1;
         var arr = ys[Math.min(3, m.length)] || [0];
         m.forEach(function (q, k) {
-          q.x = CX + s * (250 + k * 170);
-          q.y = CY + (arr[k] || 0);
+          q.x = CX + s * (m.length > 3 ? 280 + Math.floor(k / 2) * 260 : 250 + k * 170);
+          q.y = CY + (m.length > 3 ? (k % 2 ? 175 : -175) : (arr[k] || 0));
           q.vx = 0; q.vy = 0; q.dash = 0; q.cd = 0; q.stun = 0; q.sq = 0; q.kicked = false;
           q.face = t === 0 ? 0 : Math.PI;
           q.ai.t = Math.random() * 0.3; q.ai.ix = 0; q.ai.iy = 0; q.ai.dashNow = false;
@@ -637,7 +637,8 @@
         ctx.fillStyle = g;
         E.rr(x, y, pw, h, 26); ctx.fill();
         ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
-        E.text(teamNames(t), x + pw / 2, y + 24, 24, '#fff', { outline: 6 });
+        var names = teamNames(t);
+        E.text(names.length > 24 ? names.slice(0, 23) + '…' : names, x + pw / 2, y + 24, names.length > 17 ? 19 : 24, '#fff', { outline: 6 });
         E.text(String(score[t]), x + pw / 2, y + 64, 60, '#fff', { outline: 10 });
       });
       var mx = x0 + pw + gap;

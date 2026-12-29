@@ -628,6 +628,7 @@
 
     function drawHUD() {
       var n = ps.length, cw = 240, gap = 18, h = 84, y = 20;
+      cw = Math.min(cw, Math.floor((W - 40 - (n - 1) * gap) / n));
       var x0 = (W - (n * cw + (n - 1) * gap)) / 2;
       var max = 0;
       ps.forEach(function (q) { if (q.score > max) max = q.score; });
@@ -648,7 +649,7 @@
         ctx.strokeStyle = lead ? '#ffd60a' : INK;
         ctx.stroke();
 
-        E.text(q.p.name, x + cw / 2, y + 26, 26, '#fff', { outline: 6 });
+        E.text(q.p.name, x + cw / 2, y + 26, (n > 5 ? 23 : 30), '#fff', { outline: 6 });
 
         var cx = x + cw / 2 - 34, cy = y + 59;
         ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.fillStyle = '#ffc300';

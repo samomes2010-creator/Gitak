@@ -11,7 +11,10 @@ const stockById = new Map(STOCK.map(q => [q.id, q]));
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
-const MAX_PHONES = 64;
+const MAX_PHONES = 64; // quiz classrooms remain supported; mini-games support eight.
+const MINI_GAMES = new Set(['sumo', 'coins', 'last', 'platforms', 'bomb', 'hockey', 'football', 'racing']);
+const MINI_SOUNDS = new Set(['tick', 'go', 'dash', 'hit', 'fall', 'splash', 'win']);
+const MAX_FRAME = 100 * 1024;
 const ACCS = ['none', 'horns', 'antenna', 'sprout', 'ears', 'crown', 'glasses', 'bow', 'hat', 'cap'];
 
 const app = express();
@@ -213,7 +216,7 @@ app.get(['/guest', '/guest.html'], (req, res) => res.send(guestPage));
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
 const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2?|ttf)$/i;
-const DENY = /^\/(server|store|stock\d?)\.js$/i;
+const DENY = /^\/(?:server\.js|store\.js|stock\d?\.js|node_modules(?:\/|$)|tests(?:\/|$))/i;
 app.use((req, res, next) => {
   if (DENY.test(req.path) || !OK_EXT.test(req.path)) return res.status(404).end();
   next();
@@ -222,7 +225,7 @@ app.use(express.static(ROOT, { dotfiles: 'deny', index: false, maxAge: 0 }));
 
 /* ---------- WebSocket: комнаты ---------- */
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 112 * 1024 });
 const rooms = new Map();
 const LET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -239,9 +242,36 @@ const cleanColor = c => (/^#[0-9a-fA-F]{6}$/.test(String(c)) ? String(c) : '');
 const cleanAcc = a => (ACCS.includes(a) ? a : 'none');
 const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
+// The host appoints exactly one phone as the render/simulation worker per mini-game.
+function stopMini(room, notifyHost = false) {
+  const mini = room.mini;
+  if (!mini) return;
+  room.mini = null;
+  const p = room.phones.get(mini.worker);
+  if (p) send(p.ws, { t: 'mini_stop', id: mini.id });
+  if (notifyHost) send(room.host, { t: 'mini_lost', id: mini.id });
+}
+function miniWorker(room) {
+  const p = room.mini && room.phones.get(room.mini.worker);
+  return p && p.ws;
+}
+function roomQuizzes(room) {
+  const list = STOCK.map(q => ({ id: q.id, title: q.title, count: q.questions.length, stock: true }));
+  if (room.uid) return mine(room.uid).sort((a,b) => b.updated - a.updated)
+    .map(q => ({ id: q.id, title: q.title, count: q.questions.length, stock: false })).concat(list);
+  return list;
+}
+function selectQuiz(room, id) {
+  const q = stockById.get(id) || (room.uid && db().quizzes[id]);
+  if (!q || (!stockById.has(id) && q.uid !== room.uid)) return null;
+  if (!room.uid) room.stockId = q.id;
+  return { id: q.id, title: q.title, questions: q.questions };
+}
+
 function closeRoom(room, reason) {
   if (rooms.get(room.code) !== room) return;
   clearTimeout(room.closeTimer);
+  stopMini(room);
   if (room.host) room.host.room = null;
   room.phones.forEach(p => { send(p.ws, { t: 'closed', reason }); });
   rooms.delete(room.code);
@@ -266,20 +296,22 @@ function handle(ws, m) {
     let r;
     if (m.code && rooms.has(String(m.code))) {
       r = rooms.get(String(m.code));
-      if (r.key !== m.key || r.uid !== uid || r.stockId !== stockId) return send(ws, { t: 'err', reason: 'no_room' });
+      if (r.key !== m.key || r.uid !== uid || (!!r.stockId !== !!stockId)) return send(ws, { t: 'err', reason: 'no_room' });
       if (r.host && r.host !== ws) { r.host.room = null; try { r.host.close(); } catch (e) { /* ignore */ } }
       clearTimeout(r.closeTimer);
+      stopMini(r);
+      if (stock) stock = stockById.get(r.stockId);
     } else {
       if (rooms.size >= 3000) return send(ws, { t: 'err', reason: 'busy' });
       if (stock && limited('guest:' + ws.ip, 30, 60000)) return send(ws, { t: 'err', reason: 'busy' });
-      r = { code: newCode(), key: newToken(), uid, stockId, host: null, phones: new Map(), created: Date.now(), closeTimer: null };
+      r = { code: newCode(), key: newToken(), uid, stockId, host: null, phones: new Map(), limit: 8, mini: null, created: Date.now(), closeTimer: null };
       rooms.set(r.code, r);
     }
     r.host = ws; ws.role = 'host'; ws.room = r;
     send(ws, {
       t: 'hosted', code: r.code, key: r.key,
       quiz: stock ? { id: stock.id, title: stock.title, questions: stock.questions } : undefined,
-      phones: [...r.phones].map(([id, p]) => ({ id, name: p.name, color: p.color, acc: p.acc, on: !!p.ws }))
+      phones: [...r.phones].map(([id, p]) => ({ id, name: p.name, color: p.color, acc: p.acc, worker: !!p.worker, on: !!p.ws }))
     });
     r.phones.forEach(p => send(p.ws, { t: 'host_on' }));
     return;
@@ -294,20 +326,22 @@ function handle(ws, m) {
     if (!/^[A-Za-z0-9_-]{6,24}$/.test(id)) return send(ws, { t: 'err', reason: 'bad_id' });
     let p = r.phones.get(id);
     if (!p) {
-      if (r.phones.size >= MAX_PHONES) return send(ws, { t: 'err', reason: 'full' });
+      if (r.phones.size >= (r.limit || MAX_PHONES)) return send(ws, { t: 'err', reason: 'full' });
       p = { ws: null };
       r.phones.set(id, p);
     } else if (p.ws && p.ws !== ws) {
+      if (r.mini && r.mini.worker === id) stopMini(r, true);
       p.ws.room = null;
       try { p.ws.close(); } catch (e) { /* ignore */ }
     }
     p.name = cleanName(m.name);
     p.color = cleanColor(m.color) || '#7c6cff';
     p.acc = cleanAcc(m.acc);
+    p.worker = m.worker === true;
     p.ws = ws;
     ws.role = 'phone'; ws.room = r; ws.pid = id;
     send(ws, { t: 'joined', hostOn: !!(r.host && r.host.readyState === 1) });
-    send(r.host, { t: 'p', k: 'join', id, name: p.name, color: p.color, acc: p.acc });
+    send(r.host, { t: 'p', k: 'join', id, name: p.name, color: p.color, acc: p.acc, worker: p.worker });
     return;
   }
 
@@ -320,12 +354,42 @@ function handle(ws, m) {
       p.name = cleanName(m.name);
       p.color = cleanColor(m.color) || p.color;
       p.acc = cleanAcc(m.acc);
-      send(room.host, { t: 'p', k: 'info', id: ws.pid, name: p.name, color: p.color, acc: p.acc });
+      send(room.host, { t: 'p', k: 'info', id: ws.pid, name: p.name, color: p.color, acc: p.acc, worker: p.worker });
     } else if (m.t === 'in') {
       const now = Date.now();
       if (now - ws.lastIn < 15) return;
       ws.lastIn = now;
-      send(room.host, { t: 'p', k: 'in', id: ws.pid, x: num(m.x, -1, 1), y: num(m.y, -1, 1), a: m.a ? 1 : 0, n: num(m.n, 0, 1e9) | 0 });
+      const input = { id: ws.pid, x: num(m.x, -1, 1), y: num(m.y, -1, 1), a: m.a ? 1 : 0, n: num(m.n, 0, 1e9) | 0 };
+      if (room.mini) {
+        if (room.mini.slots.has(ws.pid)) send(miniWorker(room), { t: 'mini_input', mini: room.mini.id, ...input });
+      } else send(room.host, { t: 'p', k: 'in', ...input });
+    } else if (m.t === 'mini_frame' || m.t === 'mini_ready' || m.t === 'mini_done' || m.t === 'mini_failed' || m.t === 'mini_sound') {
+      const mini = room.mini;
+      if (!mini || mini.id !== m.id || mini.worker !== ws.pid) return;
+      if (m.t === 'mini_frame') {
+        const now = Date.now();
+        if (now - mini.lastFrame < 65 || typeof m.frame !== 'string' || m.frame.length > MAX_FRAME ||
+            !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame)) return;
+        mini.lastFrame = now;
+        if (room.host && room.host.bufferedAmount < MAX_FRAME * 2) send(room.host, { t: m.t, id: mini.id, frame: m.frame });
+      } else if (m.t === 'mini_ready') {
+        send(room.host, { t: m.t, id: mini.id, label: String(m.label || 'GO').slice(0, 24) });
+      } else if (m.t === 'mini_done') {
+        const ranking = m.ranking, places = m.places, n = mini.slots.size;
+        // A team sport can contain a bot; its index is accepted but never scored in the quiz.
+        if (!Array.isArray(ranking) || !Array.isArray(places) || ranking.length !== places.length ||
+            ranking.length < n || ranking.length > n + 1 || new Set(ranking).size !== ranking.length ||
+            !ranking.every(i => Number.isInteger(i) && i >= 0 && i <= n) ||
+            !places.every(i => Number.isInteger(i) && i >= 1 && i <= n + 1) ||
+            !Array.from({length:n}, (_,i) => i).every(i => ranking.includes(i))) return;
+        send(room.host, { t: m.t, id: mini.id, ranking, places });
+        stopMini(room);
+      } else if (m.t === 'mini_sound') {
+        if (MINI_SOUNDS.has(m.sound) && Date.now() - mini.lastSound >= 50) {
+          mini.lastSound = Date.now();
+          send(room.host, { t: m.t, id: mini.id, sound: m.sound });
+        }
+      } else stopMini(room, true);
     } else if (m.t === 'ans') {
       send(room.host, { t: 'p', k: 'ans', id: ws.pid, q: num(m.q, 0, 999) | 0, a: num(m.a, 0, 3) | 0 });
     } else if (m.t === 'num') {
@@ -334,6 +398,8 @@ function handle(ws, m) {
     } else if (m.t === 'stk') {
       send(room.host, { t: 'p', k: 'stk', id: ws.pid, v: num(m.v, 0, 2) | 0 });
     } else if (m.t === 'bye') {
+      if (room.mini && room.mini.worker === ws.pid) stopMini(room, true);
+      else if (room.mini) send(miniWorker(room), { t: 'mini_off', mini: room.mini.id, id: ws.pid });
       room.phones.delete(ws.pid);
       send(room.host, { t: 'p', k: 'leave', id: ws.pid });
       ws.room = null;
@@ -343,7 +409,34 @@ function handle(ws, m) {
   }
 
   if (ws.role === 'host' && room.host === ws) {
-    if (m.t === 'to') {
+    if (m.t === 'room_limit') {
+      room.limit = m.limit === MAX_PHONES ? MAX_PHONES : 8;
+    } else if (m.t === 'quiz_list') {
+      send(ws, { t: 'quiz_list', quizzes: roomQuizzes(room) });
+    } else if (m.t === 'quiz_select') {
+      const q = typeof m.id === 'string' && selectQuiz(room, m.id);
+      send(ws, q ? { t: 'quiz_selected', quiz: q } : { t: 'quiz_error' });
+    } else if (m.t === 'mini_start') {
+      const id = m.id, worker = room.phones.get(m.worker);
+      const ids = Array.isArray(m.ids) ? m.ids : [], players = m.players;
+      if (!Number.isSafeInteger(id) || !MINI_GAMES.has(m.game) || !worker || !worker.worker || !worker.ws ||
+          ids.length < 2 || ids.length > 8 || new Set(ids).size !== ids.length || !ids.includes(m.worker) ||
+          !ids.every(pid => room.phones.has(pid)) || !Array.isArray(players) || players.length !== ids.length || !players.every(p => p && typeof p === 'object')) {
+        return send(ws, { t: 'mini_lost', id });
+      }
+      stopMini(room);
+      room.mini = { id, worker: m.worker, slots: new Set(ids), lastFrame: 0, lastSound: 0 };
+      const list = players.map((p, i) => ({
+        slot: i, name: cleanName(p.name).slice(0, 10), color: cleanColor(p.color) || '#7c6cff',
+        dark: cleanColor(p.dark) || '#3b2b75', acc: cleanAcc(p.acc)
+      }));
+      send(worker.ws, { t: 'mini_start', id, game: m.game, ids, players: list,
+        online: ids.map(pid => !!room.phones.get(pid).ws) });
+    } else if (m.t === 'mini_stop') {
+      if (room.mini && room.mini.id === m.id) stopMini(room);
+    } else if (m.t === 'mini_pause') {
+      if (room.mini && room.mini.id === m.id) send(miniWorker(room), { t: m.t, id: m.id, paused: m.paused === true });
+    } else if (m.t === 'to') {
       const p = room.phones.get(String(m.id));
       if (p && m.d && JSON.stringify(m.d).length < 4000) send(p.ws, { t: 'm', d: m.d });
     } else if (m.t === 'all') {
@@ -353,6 +446,7 @@ function handle(ws, m) {
       if (p) {
         send(p.ws, { t: 'closed', reason: 'kicked' });
         if (p.ws) { p.ws.room = null; try { p.ws.close(); } catch (e) { /* ignore */ } }
+        if (room.mini && room.mini.worker === String(m.id)) stopMini(room, true);
         room.phones.delete(String(m.id));
       }
     } else if (m.t === 'close') {
@@ -366,6 +460,7 @@ function onClose(ws) {
   if (!room) return;
   if (ws.role === 'host' && room.host === ws) {
     room.host = null;
+    stopMini(room);
     room.phones.forEach(p => send(p.ws, { t: 'host_off' }));
     clearTimeout(room.closeTimer);
     room.closeTimer = setTimeout(() => closeRoom(room, 'host_gone'), 15 * 60 * 1000);
@@ -373,6 +468,8 @@ function onClose(ws) {
     const p = room.phones.get(ws.pid);
     if (p && p.ws === ws) {
       p.ws = null;
+      if (room.mini && room.mini.worker === ws.pid) stopMini(room, true);
+      else if (room.mini) send(miniWorker(room), { t: 'mini_off', mini: room.mini.id, id: ws.pid });
       send(room.host, { t: 'p', k: 'off', id: ws.pid });
     }
   }
@@ -388,9 +485,14 @@ wss.on('connection', (ws, req) => {
     const now = Date.now();
     if (now - since > 1000) { since = now; cnt = 0; }
     if (++cnt > 200) return;
+    if (raw.length > 16 * 1024) {
+      const job = ws.room && ws.room.mini;
+      if (!job || ws.role !== 'phone' || job.worker !== ws.pid || now - (ws.lastLarge || 0) < 55) return;
+      ws.lastLarge = now;
+    }
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
-    if (!m || typeof m.t !== 'string') return;
+    if (!m || typeof m.t !== 'string' || (raw.length > 16 * 1024 && m.t !== 'mini_frame')) return;
     try { handle(ws, m); } catch (e) { console.error('ws error', e.message); }
   });
   ws.on('close', () => onClose(ws));

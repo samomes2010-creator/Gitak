@@ -1,0 +1,110 @@
+/* Gitak: a selected phone runs and renders the existing mini-game engine.
+   The TV receives bounded JPEG frames; all phones keep their normal controllers. */
+(function () {
+  'use strict';
+  var job = null, send = null, writable = null;
+
+  function capable() {
+    return !!(window.PartyGame && PartyGame.workerPause && document.getElementById('worker-canvas') &&
+      window.requestAnimationFrame && window.WebSocket);
+  }
+
+  function stop() {
+    if (!job) return;
+    job = null;
+    PartyGame.stop();
+    window.PartyNet = null;
+  }
+
+  function start(m) {
+    stop();
+    if (!capable() || document.hidden || !PartyGame.has(m.game)) {
+      send({ t: 'mini_failed', id: m.id });
+      return;
+    }
+    var j = job = { id: m.id, ids: m.ids, controls: m.ids.map(function (_, i) {
+      return { x: 0, y: 0, act: false, press: false, on: m.online[i], input: null, lastN: null, last: 0 };
+    }) };
+    window.PartyNet = {
+      poll: function () {
+        var now = Date.now();
+        j.controls.forEach(function (c) {
+          var a = c.input, fresh = a && now - c.last < 700;
+          c.press = !!(fresh && (c.lastN === null ? a.a : a.n !== c.lastN));
+          if (a) c.lastN = a.n;
+          c.x = fresh ? a.x : 0;
+          c.y = fresh ? a.y : 0;
+          c.act = !!(fresh && (a.a || c.press));
+        });
+      },
+      ctl: function (slot) {
+        var c = j.controls[slot];
+        return c && c.on ? c : null;
+      },
+      vib: function () {}
+    };
+    try {
+      if (!PartyGame.start({
+        gameId: m.game, players: m.players,
+        worker: {
+          frame: function (canvas) {
+            if (job !== j || !writable()) return;
+            // JPEG is understood by old TV browsers. Never enqueue stale frames.
+            try {
+              var frame = canvas.toDataURL('image/jpeg', 0.65);
+              if (frame.length > 100 * 1024) frame = canvas.toDataURL('image/jpeg', 0.4);
+              if (frame.length <= 100 * 1024 && frame.indexOf('data:image/jpeg;base64,') === 0)
+                send({ t: 'mini_frame', id: j.id, frame: frame });
+            } catch (e) { send({ t: 'mini_failed', id: j.id }); }
+          },
+          sound: function (name) { if (job === j) send({ t: 'mini_sound', id: j.id, sound: name }); },
+          done: function (result) {
+            if (job !== j) return;
+            send({ t: 'mini_done', id: j.id, ranking: result.ranking, places: result.places });
+            job = null;
+            window.PartyNet = null;
+          }
+        }
+      })) throw new Error('Unavailable game');
+      send({ t: 'mini_ready', id: j.id, label: PartyGame.actionLabel() || 'GO' });
+    } catch (e) {
+      stop();
+      send({ t: 'mini_failed', id: m.id });
+    }
+  }
+
+  function receive(m) {
+    if (m.t === 'mini_start') { start(m); return true; }
+    if (m.t === 'mini_input' || m.t === 'mini_off') {
+      if (job && job.id === m.mini) {
+        var c = job.controls[job.ids.indexOf(m.id)];
+        if (c) {
+          c.on = m.t === 'mini_input';
+          c.input = c.on ? m : null;
+          c.last = Date.now();
+          if (!c.on) c.lastN = null;
+        }
+      }
+      return true;
+    }
+    if (m.t === 'mini_stop' || m.t === 'mini_pause') {
+      if (job && job.id === m.id) {
+        if (m.t === 'mini_stop') stop();
+        else PartyGame.workerPause(m.paused);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && job) {
+      send({ t: 'mini_failed', id: job.id });
+      stop();
+    }
+  });
+  window.GitakWorker = {
+    init: function (sender, canSend) { send = sender; writable = canSend; },
+    capable: capable, receive: receive, stop: stop
+  };
+})();

@@ -617,6 +617,7 @@
 
     function drawHUD() {
       var n = order.length, cw = 250, gap = 16, h = 88, y = 18;
+      cw = Math.min(cw, Math.floor((W - 40 - (n - 1) * gap) / n));
       var x0 = (W - (n * cw + (n - 1) * gap)) / 2;
       order.forEach(function (q, k) {
         var x = x0 + k * (cw + gap);
@@ -630,16 +631,16 @@
         ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
 
         ctx.fillStyle = k === 0 ? '#ffd60a' : '#ffffff';
-        ctx.beginPath(); ctx.arc(x + 36, y + h / 2, 28, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + 28, y + h / 2, 22, 0, TAU); ctx.fill();
         ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke();
-        E.text(String(q.place), x + 36, y + h / 2 + 2, 36, INK, { outline: 0 });
+        E.text(String(q.place), x + 28, y + h / 2 + 2, 29, INK, { outline: 0 });
 
-        E.text(q.p.name, x + 150, y + 28, 28, '#fff', { outline: 6 });
+        E.text(q.p.name, x + (cw + 52) / 2, y + 28, n > 5 ? 21 : 28, '#fff', { outline: 6 });
         var lap = clamp(Math.floor(q.prog / N) + 1, 1, LAPS);
-        E.text(q.finished ? 'ՖԻՆԻՇ!' : 'ՇՐՋԱՆ ' + lap + '/' + LAPS, x + 150, y + 58, 24, q.finished ? '#ffd60a' : '#fff', { outline: 6 });
+        E.text(q.finished ? 'ՖԻՆԻՇ!' : 'ՇՐՋԱՆ ' + lap + '/' + LAPS, x + (cw + 52) / 2, y + 58, n > 5 ? 20 : 24, q.finished ? '#ffd60a' : '#fff', { outline: 6 });
 
         /* полоска нитро */
-        var bx = x + 80, by = y + h - 14, bw = 140;
+        var bx = x + 54, by = y + h - 14, bw = cw - 64;
         ctx.fillStyle = 'rgba(43,27,107,.55)';
         E.rr(bx, by, bw, 8, 4); ctx.fill();
         var fill = q.bcd > 0 ? 1 - q.bcd / BOOST_CD : 1;

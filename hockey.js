@@ -20,6 +20,7 @@
     var DASH_V = 760, DASH_T = 0.2, DASH_CD = 1.5;
     var PUCK_DRAG = 0.45, PUCK_REST = 0.92, PUCK_MAX = 1900, PUCK_MIN_HIT = 420;
     var GOALS = 5, TIME = 120;
+    var TEAM_COLORS = ['#ff4d6d', '#3a86ff'];
     var CONF = ['#ff4d6d', '#ffb703', '#3ddc84', '#3a86ff', '#b05cff', '#fff'];
 
     var ps = [], teams = [];
@@ -192,8 +193,8 @@
 
     function init(players) {
       var list = players.slice();
-      if (list.length === 3) {
-        list.push({ i: 3, slot: -1, name: 'ԲՈՏ', color: '#9aa5b1', dark: '#5b6572', acc: 'antenna' });
+      if (list.length >= 3 && list.length % 2 === 1) {
+        list.push({ i: list.length, slot: -1, name: 'ԲՈՏ', color: '#9aa5b1', dark: '#5b6572', acc: 'antenna' });
       }
       ps = list.map(function (p, k) { return mkPlayer(p, k % 2); });
       teams = [
@@ -215,7 +216,7 @@
         var m = t.members.length;
         t.members.forEach(function (q, k) {
           q.x = CX + side * 500;
-          q.y = CY + (k - (m - 1) / 2) * 260;
+          q.y = CY + (k - (m - 1) / 2) * Math.min(260, 600 / Math.max(1, m - 1));
           q.vx = 0; q.vy = 0; q.dash = 0; q.cd = 0; q.sq = 0;
           q.face = side < 0 ? 0 : Math.PI;
           q.ai.t = Math.random() * 0.3; q.ai.ix = 0; q.ai.iy = 0; q.ai.dashNow = false;
@@ -622,7 +623,7 @@
     function drawRing(q) {
       ctx.save();
       ctx.lineWidth = 7;
-      ctx.strokeStyle = q.p.color;
+      ctx.strokeStyle = TEAM_COLORS[q.team];
       if (q.cd > 0) {
         ctx.globalAlpha = 0.35;
         ctx.beginPath(); ctx.arc(q.x, q.y, PR + 4, 0, TAU); ctx.stroke();
@@ -686,7 +687,7 @@
       [0, 1].forEach(function (ti) {
         var t = teams[ti];
         var x = ti === 0 ? 170 : W - 170 - pw;   /* справа место под кнопку паузы */
-        var c = t.members[0].p;
+        var c = { color: TEAM_COLORS[ti], dark: ti === 0 ? '#b5173a' : '#1b4fb8' };
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,.25)';
         E.rr(x, y + 8, pw, ph, 28); ctx.fill();
@@ -700,7 +701,7 @@
         var names = t.members.map(function (q) { return q.p.name; }).join(' + ');
         var tx = ti === 0 ? x + 30 : x + pw - 30;
         var sx = ti === 0 ? x + pw - 70 : x + 70;
-        E.text(names, tx, y + ph / 2, names.length > 14 ? 26 : 32, '#fff', { outline: 6, align: ti === 0 ? 'left' : 'right' });
+        E.text(names.length > 28 ? names.slice(0, 27) + '…' : names, tx, y + ph / 2, names.length > 14 ? 22 : 32, '#fff', { outline: 6, align: ti === 0 ? 'left' : 'right' });
         E.text(String(t.score), sx, y + ph / 2 + 2, 70, '#fff', { outline: 10 });
         ctx.restore();
       });
@@ -744,7 +745,7 @@
         E.banner('ՀՈԿԵՅ!', CX, CY - 40, 190, '#ffd60a', pt);
         E.text('ԽԱՂԸ ՄԻՆՉԵՎ ' + GOALS + ' ԳՈԼ', CX, CY + 80, 54, '#fff', { outline: 10 });
         if (ps.some(function (q) { return q.p.slot === -1; })) {
-          E.text('ԵՐՐՈՐԴ ԽԱՂԱՑՈՂԻՆ ԱՎԵԼԱՑՎԵԼ Է ԲՈՏ-ԶՈՒԳԸՆԿԵՐ', CX, CY + 140, 32, '#fff', { outline: 8 });
+          E.text('ԹԻՄԵՐԸ ՀԱՎԱՍԱՐԵՑՎԵԼ ԵՆ ԲՈՏՈՎ', CX, CY + 140, 32, '#fff', { outline: 8 });
         }
         ctx.restore();
         if (kickNo === 1) {
@@ -766,7 +767,7 @@
         if (matchOver) {
           var wt = teams[winnerTeam];
           var nm = wt.members.map(function (q) { return q.p.name; }).join(' + ');
-          E.banner(nm + (wt.members.length > 1 ? ' — ՉԵՄՊԻՈՆՆԵՐ ԵՆ!' : ' — ՉԵՄՊԻՈՆ Է!'), CX, 330, wt.members.length > 1 ? 84 : 100, wt.members[0].p.color, pt);
+          E.banner(nm + (wt.members.length > 1 ? ' — ՉԵՄՊԻՈՆՆԵՐ ԵՆ!' : ' — ՉԵՄՊԻՈՆ Է!'), CX, 330, wt.members.length > 2 ? 43 : (wt.members.length > 1 ? 70 : 100), wt.members[0].p.color, pt);
         } else if (scorer) {
           E.banner('ԳՈԼ!', CX, 330, 200, '#ffe14d', pt);
           E.text(scorer.p.name + ' ԳՈԼ Է ԽՓՈՒՄ!', CX, 450, 54, '#fff', { outline: 10 });

@@ -618,6 +618,7 @@
 
     function drawHUD() {
       var n = ps.length, cw = 240, gap = 18, h = 84, y = 20;
+      cw = Math.min(cw, Math.floor((W - 40 - (n - 1) * gap) / n));
       var x0 = (W - (n * cw + (n - 1) * gap)) / 2;
 
       ps.forEach(function (q, k) {
@@ -635,7 +636,7 @@
         ctx.lineWidth = 6; ctx.strokeStyle = INK;
         ctx.stroke();
 
-        E.text(q.p.name, x + cw / 2, y + 26, 26, '#fff', { outline: 6 });
+        E.text(q.p.name, x + cw / 2, y + 26, (n > 5 ? 23 : 30), '#fff', { outline: 6 });
 
         /* звёзды побед */
         var sw = 44, sx0 = x + cw / 2 - (WINS - 1) * sw / 2;

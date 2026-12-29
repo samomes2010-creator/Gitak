@@ -615,6 +615,7 @@
 
     function drawHUD() {
       var n = ps.length, cw = 250, gap = 18, h = 88, y = 22;
+      cw = Math.min(cw, Math.floor((W - 40 - (n - 1) * gap) / n));
       var x0 = (W - (n * cw + (n - 1) * gap)) / 2;
       ps.forEach(function (q, k) {
         var x = x0 + k * (cw + gap);
@@ -628,7 +629,7 @@
         ctx.fillStyle = g;
         E.rr(x, y, cw, h, 26); ctx.fill();
         ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
-        E.text(q.p.name, x + cw / 2, y + 30, 30, '#fff', { outline: 6 });
+        E.text(q.p.name, x + cw / 2, y + 30, (n > 5 ? 23 : 30), '#fff', { outline: 6 });
         for (var w = 0; w < WINS; w++) {
           var px = x + cw / 2 + (w - (WINS - 1) / 2) * 42, py = y + 62;
           ctx.beginPath(); ctx.arc(px, py, 12, 0, TAU);

@@ -73,6 +73,17 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
 <body>
 <div id="banner"></div>
 <div id="app"></div>
+<canvas id="worker-canvas" width="800" height="450" style="display:none" aria-hidden="true"></canvas>
+<script src="game.js?v=4"></script>
+<script src="sumo.js?v=2"></script>
+<script src="coins.js?v=2"></script>
+<script src="last.js?v=2"></script>
+<script src="platforms.js?v=2"></script>
+<script src="bomb.js?v=2"></script>
+<script src="hockey.js?v=2"></script>
+<script src="football.js?v=2"></script>
+<script src="racing.js?v=2"></script>
+<script src="worker.js?v=1"></script>
 <script src="common.js?v=3"></script>
 <script>
 (function () {
@@ -112,6 +123,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   var cur = { q: null, t0: 0, lim: 20 }, timer = 0, padOn = false, pad = { x: 0, y: 0, a: 0, n: 0 };
 
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  if (window.GitakWorker) GitakWorker.init(send, function () { return ws && ws.readyState === 1 && ws.bufferedAmount < 100 * 1024; });
   function vib(n) { try { if (navigator.vibrate) navigator.vibrate(n); } catch (e) { /* ignore */ } }
   function wake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) { /* ignore */ } }
   function scr(html, cls) { stopPad(); clearInterval(timer); app.innerHTML = '<div class="scr ' + (cls || '') + '">' + html + '</div>'; }
@@ -342,10 +354,11 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = function () {
       retry = 0; banner.style.display = 'none';
-      send({ t: 'join', code: room, id: me.id, name: me.name, color: me.color, acc: me.acc });
+      send({ t: 'join', code: room, id: me.id, name: me.name, color: me.color, acc: me.acc, worker: !!(window.GitakWorker && GitakWorker.capable()) });
     };
     ws.onmessage = function (ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
     ws.onclose = function () {
+      if (window.GitakWorker) GitakWorker.stop();
       if (closed) return;
       if (joined) { banner.textContent = t('off'); banner.style.display = 'block'; }
       setTimeout(connect, Math.min(4000, 500 * (++retry)));
@@ -353,6 +366,7 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
   }
 
   function onMsg(m) {
+    if (window.GitakWorker && GitakWorker.receive(m)) return;
     if (m.t === 'joined') {
       if (!joined || view === 'join') { joined = true; showLobby(); }
       joined = true;
@@ -361,16 +375,19 @@ input{width:100%;max-width:420px;box-sizing:border-box;font:inherit;font-size:26
       if (m.reason === 'busy') { setTimeout(connect, 2000); return; }
       closed = true; joined = false; showJoin(t(m.reason) || t('no_room'));
     } else if (m.t === 'closed') {
+      if (window.GitakWorker) GitakWorker.stop();
       closed = true; joined = false;
       scr('<div class="big">👋</div><h1>' + (m.reason === 'kicked' ? t('kicked') : t('closed')) + '</h1><button class="btn2" id="re">' + t('again') + '</button>');
       document.getElementById('re').onclick = function () { room = ''; showJoin(); };
     } else if (m.t === 'host_off') {
+      if (window.GitakWorker) GitakWorker.stop();
       banner.textContent = t('hostOff'); banner.style.display = 'block';
     } else if (m.t === 'host_on') {
       banner.style.display = 'none';
     } else if (m.t === 'm') {
       var d = m.d || {};
       if (d.team !== undefined) team = d.team;
+      if (d.s === 'lobby' && d.reset) editing = false;
       if (editing && d.s !== 'q' && d.s !== 'stake') return;
       if (d.s === 'lobby') showLobby();
       else if (d.s === 'team') { if (view === 'lobby') showLobby(); }

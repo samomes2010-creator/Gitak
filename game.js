@@ -17,7 +17,9 @@
 
   var body = document.body;
   var layer = $('game-layer');
-  var canvas = $('game-canvas');
+  var workerPage = !!$('worker-canvas');
+  var canvas = workerPage ? $('worker-canvas') : $('game-canvas');
+  if (workerPage) { CW = canvas.width; CH = canvas.height; SC = CW / W; }
   var ctx = canvas.getContext('2d');
   var panel = $('game-panel');
   var gpIcon = $('gp-icon');
@@ -70,10 +72,11 @@
     splash: function () { tone(300, 0.25, 'triangle', 0.1, 0.4); },
     win:    function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.22, 'triangle', 0.1, 1, i * 0.11); }); }
   };
-  function sfx(n) { if (SFX[n]) SFX[n](); }
+  function sfx(n) { if (S.worker && S.worker.sound) S.worker.sound(n); else if (SFX[n]) SFX[n](); }
 
   /* ---------- Экранный джойстик и кнопка ---------- */
   (function initPad() {
+    if (workerPage) return;
     var stick = $('pad-stick');
     var base = stick.querySelector('.pad-base');
     var knob = stick.querySelector('.pad-knob');
@@ -647,6 +650,7 @@
     if (S.ended) return;
     S.ended = true;
     S.result = normalizeResult(o);
+    if (S.worker) return;
     if (window.PartyMusic) PartyMusic.jingle();
     openPanel('end', o);
   }
@@ -661,14 +665,16 @@
     if (window.PartyMusic) PartyMusic.duck(false);
     S.running = false;
     cancelAnimationFrame(S.raf);
-    layer.classList.remove('open');
-    panel.classList.remove('open');
-    body.classList.remove('playing');
-    body.classList.remove('panel');
+    if (!workerPage) {
+      layer.classList.remove('open');
+      panel.classList.remove('open');
+      body.classList.remove('playing');
+      body.classList.remove('panel');
+    }
     S.panel = false; S.paused = false; S.ended = false;
     parts.length = 0;
     releaseInputs();
-    S.game = null;
+    S.game = null; S.worker = null;
   }
 
   function exit(where) {
@@ -677,7 +683,7 @@
     if (cb) cb(where);
   }
 
-  panel.addEventListener('click', function (e) {
+  if (panel) panel.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-gp]') : e.target;
     if (!b) return;
     var a = b.getAttribute('data-gp');
@@ -688,10 +694,10 @@
     else if (a === 'games') exit('games');
   });
 
-  $('game-pause').addEventListener('click', togglePause);
+  if (!workerPage) $('game-pause').addEventListener('click', togglePause);
 
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) pause();
+    if (!workerPage && document.hidden) pause();
   });
 
   /* ---------- Главный цикл ---------- */
@@ -699,19 +705,37 @@
     if (!S.running) return;
     S.raf = requestAnimationFrame(frame);
     var now = performance.now();
-    var dt = Math.min(0.033, (now - S.last) / 1000);
+    var dt = Math.min(0.12, (now - S.last) / 1000);
     S.last = now;
     if (dt <= 0) dt = 0.016;
 
     if (!S.paused) {
-      poll();
-      S.time += dt;
-      E.time = S.time;
-      S.game.update(dt);
-      updateParts(dt);
-      if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 40);
+      var steps = Math.max(1, Math.ceil(dt / 0.033)), step = dt / steps;
+      for (var i = 0; i < steps && !S.ended; i++) {
+        poll();
+        S.time += step;
+        E.time = S.time;
+        S.game.update(step);
+        updateParts(step);
+        if (S.shake > 0) S.shake = Math.max(0, S.shake - step * 40);
+      }
     }
-    render();
+    if (S.worker) {
+      // Physics stays on the phone; render/encode at a capped frame rate.
+      if (S.ended || now - S.lastRender >= (S.paused ? 500 : 80)) {
+        S.lastRender = now;
+        render();
+        S.worker.frame(canvas);
+      }
+      if (S.ended) {
+        var worker = S.worker, result = S.result;
+        stop();
+        worker.done(result);
+      }
+    } else if (now - S.lastRender >= (1000 / 30 - 2)) {
+      S.lastRender = now;
+      render();
+    }
   }
 
   function render() {
@@ -744,6 +768,8 @@
     S.players = cfg.players.map(function (p, i) {
       return { i: i, slot: p.slot, name: p.name, color: p.color, dark: p.dark, acc: p.acc };
     });
+    S.worker = cfg.worker || null;
+    S.lastRender = -1000;
     S.onExit = cfg.onExit;
     S.gameId = cfg.gameId;
     if (window.PartyMusic) PartyMusic.play('game:' + cfg.gameId);
@@ -755,14 +781,16 @@
     releaseInputs();
 
     S.game = factory(E);
-    padLabel.textContent = S.game.actionLabel || 'ՍԵՂՄԻՐ';
+    if (padLabel) padLabel.textContent = S.game.actionLabel || 'ՍԵՂՄԻՐ';
     S.game.init(S.players);
 
     S.running = true;
-    layer.classList.add('open');
-    body.classList.add('playing');
-    body.classList.remove('panel');
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (!workerPage) {
+      layer.classList.add('open');
+      body.classList.add('playing');
+      body.classList.remove('panel');
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
 
     S.last = performance.now();
     S.raf = requestAnimationFrame(frame);
@@ -776,6 +804,9 @@
     stop: stop,
     active: function () { return S.running; },
     panelOpen: function () { return S.panel; },
-    togglePause: togglePause
+    togglePause: togglePause,
+    actionLabel: function () { return S.game && S.game.actionLabel; },
+    workerPause: function (on) { if (S.worker) { S.paused = !!on; S.last = performance.now(); } },
+    playEffect: sfx
   };
 })();

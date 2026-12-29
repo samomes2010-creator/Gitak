@@ -6,7 +6,7 @@
 <title>Գիտակ — խաղի էկրան</title>
 <link rel="stylesheet" href="fonts/armenian.css">
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="quiz.css?v=5">
+<link rel="stylesheet" href="quiz.css?v=6">
 </head>
 <body>
 <div id="viewport">
@@ -17,6 +17,16 @@
     <!-- Игровой слой движка Party Arena -->
     <div id="game-layer">
       <canvas id="game-canvas" width="1280" height="720"></canvas>
+      <div id="remote-game">
+        <img id="remote-frame" alt="">
+        <div id="remote-status"></div>
+        <div id="remote-menu">
+          <h2>Խաղը դադարեցված է</h2>
+          <button class="kb" id="remote-resume">Շարունակել</button>
+          <button class="kb gray" id="remote-skip">Բաց թողնել</button>
+          <button class="kb blue sm" type="button" data-music aria-label="Անջատել ձայնը" aria-pressed="false"></button>
+        </div>
+      </div>
       <button class="btn btn-blue btn-pause" id="game-pause" aria-label="Pause">❚❚</button>
     </div>
     <div id="game-panel" data-mode="pause">
@@ -41,18 +51,18 @@
 </div>
 
 <script src="music.js?v=3"></script>
-<script src="game.js?v=3"></script>
-<script src="sumo.js"></script>
-<script src="coins.js"></script>
-<script src="last.js"></script>
-<script src="platforms.js"></script>
-<script src="bomb.js"></script>
-<script src="hockey.js"></script>
-<script src="football.js"></script>
-<script src="racing.js"></script>
+<script src="game.js?v=4"></script>
+<script src="sumo.js?v=2"></script>
+<script src="coins.js?v=2"></script>
+<script src="last.js?v=2"></script>
+<script src="platforms.js?v=2"></script>
+<script src="bomb.js?v=2"></script>
+<script src="hockey.js?v=2"></script>
+<script src="football.js?v=2"></script>
+<script src="racing.js?v=2"></script>
 <script src="qr.js"></script>
 <script src="fs.js"></script>
 <script src="common.js?v=3"></script>
-<script src="host.js?v=4"></script>
+<script src="host.js?v=5"></script>
 </body>
 </html>
