@@ -20,6 +20,16 @@ h3.t{font-size:42px;margin:0 0 14px}
 .kb.blue{background:#3a86ff}.kb.pink{background:#ff4d6d}.kb.gray{background:#6b6a9a}
 .kb.sm{font-size:34px;padding:8px 30px}
 .kb[disabled]{opacity:.4;pointer-events:none}
+#quiz button:focus{outline:5px solid #ffd23f;outline-offset:3px}
+
+/* В Opera TV без Grid код комнаты и кнопка запуска должны быть видны рядом. */
+.lob,.cfg,.opts,.res,.end{display:flex}
+.lob>div:first-child{flex:0 0 560px}
+.lob>div+div{flex:1;min-width:0}
+.cfg,.opts{flex-wrap:wrap;justify-content:space-between}
+.step,.opt{flex:0 0 49%}
+.res>div,.end>div{flex:1;min-width:0}
+.room-title{text-align:center;font-size:36px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 16px}
 
 /* Лобби */
 .lob{display:grid;grid-template-columns:560px 1fr;gap:34px;flex:1;min-height:0}

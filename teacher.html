@@ -31,6 +31,8 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
 .q .o input[type=radio]{width:auto;margin:0 4px}
 .tabs{display:flex;gap:8px;margin-bottom:6px}
 .tabs button{flex:1}
+.guest{display:block;margin-top:12px;padding:12px;border-radius:14px;text-align:center;text-decoration:none;background:#ffd23f;color:#1c1546;font-size:18px}
+.guest:focus{outline:4px solid #1c1546;outline-offset:2px}
 .empty{color:#fff;text-align:center;padding:40px 0;font-size:20px}
 </style>
 </head>
@@ -81,6 +83,7 @@ button.g{background:#3ddc84}button.r{background:#ff4d6d}button.x{background:#e6e
         '<input id="pw" type="password" placeholder="' + t('pass') + '" autocomplete="' + (mode === 'reg' ? 'new-password' : 'current-password') + '">' +
         '<div class="err" id="err">' + (msg ? esc(msg) : '') + '</div>' +
         '<button class="g" style="width:100%" id="go">' + (mode === 'reg' ? t('register') : t('login')) + '</button>' +
+        '<a class="guest" href="/guest">Մուտք որպես հյուր</a>' +
       '</div>';
     document.getElementById('tl').onclick = function () { mode = 'login'; showAuth(); };
     document.getElementById('tr').onclick = function () { mode = 'reg'; showAuth(); };

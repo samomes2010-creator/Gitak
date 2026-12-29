@@ -1,11 +1,13 @@
 'use strict';
 const http = require('http');
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
 const STOCK = require('./stock').concat(require('./stock2'), require('./stock3'), require('./stock4'));
+const stockById = new Map(STOCK.map(q => [q.id, q]));
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -37,11 +39,16 @@ function limited(key, max, ms) {
 }
 setInterval(() => rate.clear(), 10 * 60 * 1000).unref();
 
+function teacherSession(token) {
+  const s = typeof token === 'string' && db().sessions[token];
+  return s && Date.now() - s.t <= 30 * 864e5 && db().users[s.uid] ? s : null;
+}
+
 function auth(req, res, next) {
   const h = req.headers.authorization || '';
   const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
-  const s = db().sessions[tok];
-  if (!s || Date.now() - s.t > 30 * 864e5 || !db().users[s.uid]) return res.status(401).json({ error: 'auth' });
+  const s = teacherSession(tok);
+  if (!s) return res.status(401).json({ error: 'auth' });
   req.uid = s.uid;
   req.user = db().users[s.uid];
   req.token = tok;
@@ -155,7 +162,7 @@ app.get('/api/stock', auth, (req, res) => {
 });
 
 app.get('/api/quizzes/:id', auth, (req, res) => {
-  const z = STOCK.find(x => x.id === req.params.id);
+  const z = stockById.get(req.params.id);
   if (z) return res.json({ id: z.id, title: z.title, questions: z.questions });
   const q = db().quizzes[req.params.id];
   if (!q || q.uid !== req.uid) return res.status(404).json({ error: 'notfound' });
@@ -191,6 +198,18 @@ app.delete('/api/quizzes/:id', auth, (req, res) => {
 });
 
 /* ---------- Страницы и статика ---------- */
+// Готовые ссылки работают на старых ТВ без fetch, почты и доступа к базе учителей.
+const guestLinks = STOCK.map((q, i) => {
+  const title = q.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return '<li><a class="pick" href="/host?guest=' + encodeURIComponent(q.id) + '">' +
+    '<span class="num" aria-hidden="true">' + String(i + 1).padStart(2, '0') + '</span>' +
+    '<span class="info">' + title + '<small>' + q.questions.length + ' հարց</small></span>' +
+    '<span class="go" aria-hidden="true"></span></a></li>';
+}).join('\n');
+const guestPage = fs.readFileSync(path.join(ROOT, 'guest.html'), 'utf8')
+  .replace('<!-- STOCK_LINKS -->', () => guestLinks);
+app.get(['/guest', '/guest.html'], (req, res) => res.send(guestPage));
+
 const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/host': 'host.html', '/play': 'play.html', '/pad': 'play.html' };
 app.get(Object.keys(PAGES), (req, res) => res.sendFile(path.join(ROOT, PAGES[req.path])));
 const OK_EXT = /\.(html|js|css|png|jpg|jpeg|svg|ico|webp|mp3|ogg|woff2?|ttf)$/i;
@@ -221,7 +240,9 @@ const cleanAcc = a => (ACCS.includes(a) ? a : 'none');
 const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
 function closeRoom(room, reason) {
+  if (rooms.get(room.code) !== room) return;
   clearTimeout(room.closeTimer);
+  if (room.host) room.host.room = null;
   room.phones.forEach(p => { send(p.ws, { t: 'closed', reason }); });
   rooms.delete(room.code);
 }
@@ -229,24 +250,35 @@ function closeRoom(room, reason) {
 function handle(ws, m) {
   const room = ws.room;
 
-  if (m.t === 'host') {
+  if (m.t === 'host' || m.t === 'guest_host') {
     if (ws.role) return;
-    const s = db().sessions[m.token];
-    if (!s) return send(ws, { t: 'err', reason: 'auth' });
+    // Гостевая комната привязана к одной готовой викторине, без аккаунта и сессии учителя.
+    let uid = null, stock = null;
+    if (m.t === 'guest_host') {
+      stock = stockById.get(m.stockId);
+      if (!stock) return send(ws, { t: 'err', reason: 'notfound' });
+    } else {
+      const s = teacherSession(m.token);
+      if (!s) return send(ws, { t: 'err', reason: 'auth' });
+      uid = s.uid;
+    }
+    const stockId = stock && stock.id;
     let r;
     if (m.code && rooms.has(String(m.code))) {
       r = rooms.get(String(m.code));
-      if (r.key !== m.key || r.uid !== s.uid) return send(ws, { t: 'err', reason: 'no_room' });
+      if (r.key !== m.key || r.uid !== uid || r.stockId !== stockId) return send(ws, { t: 'err', reason: 'no_room' });
       if (r.host && r.host !== ws) { r.host.room = null; try { r.host.close(); } catch (e) { /* ignore */ } }
       clearTimeout(r.closeTimer);
     } else {
       if (rooms.size >= 3000) return send(ws, { t: 'err', reason: 'busy' });
-      r = { code: newCode(), key: newToken(), uid: s.uid, host: null, phones: new Map(), created: Date.now(), closeTimer: null };
+      if (stock && limited('guest:' + ws.ip, 30, 60000)) return send(ws, { t: 'err', reason: 'busy' });
+      r = { code: newCode(), key: newToken(), uid, stockId, host: null, phones: new Map(), created: Date.now(), closeTimer: null };
       rooms.set(r.code, r);
     }
     r.host = ws; ws.role = 'host'; ws.room = r;
     send(ws, {
       t: 'hosted', code: r.code, key: r.key,
+      quiz: stock ? { id: stock.id, title: stock.title, questions: stock.questions } : undefined,
       phones: [...r.phones].map(([id, p]) => ({ id, name: p.name, color: p.color, acc: p.acc, on: !!p.ws }))
     });
     r.phones.forEach(p => send(p.ws, { t: 'host_on' }));

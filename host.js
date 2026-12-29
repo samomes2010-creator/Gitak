@@ -18,6 +18,7 @@
     conn: 'Կապը կորել է, վերամիացում...',
     loading: 'Բեռնվում է...',
     loadErr: 'Չհաջողվեց բեռնել վիկտորինան',
+    busy: 'Սերվերը զբաղված է։ Փորձիր մի փոքր ուշ։',
     players: 'Խաղացողներ',
     teamSize: 'Թիմի չափը',
     secs: 'Վայրկյան մեկ հարցի համար',
@@ -95,8 +96,12 @@
     counts: [], bag: [], pad: [], mini: null, endTab: 'res', cd: 0, panelSince: 0, miniRes: null };
   var P = {}, order = [];
   var quiz = null, ws = null, sess = null, retry = 0, roomCode = '', started = false;
-  var token = localStorage.getItem('gitak_token');
-  var quizId = GK.queryParam('quiz') || sessionStorage.getItem('gitak_quiz') || '';
+  var guestId = GK.queryParam('guest');
+  var guest = guestId !== null;
+  var backTo = guest ? '/guest' : '/teacher';
+  var roomStore = guest ? 'gitak_guest_room' : 'gitak_room';
+  var token = guest ? null : localStorage.getItem('gitak_token');
+  var quizId = guest ? guestId : (GK.queryParam('quiz') || sessionStorage.getItem('gitak_quiz') || '');
 
   function $id(id) { return document.getElementById(id); }
   function shuffle(a) {
@@ -109,6 +114,14 @@
   function gameById(id) { for (var i = 0; i < GAMES.length; i++) if (GAMES[i].id === id) return GAMES[i]; return null; }
 
   /* ---------- Сеть ---------- */
+  function saveRoom(room) {
+    sess = room;
+    try {
+      if (room) sessionStorage.setItem(roomStore, JSON.stringify(room));
+      else sessionStorage.removeItem(roomStore);
+    } catch (e) { /* На ТВ без хранилища оставляем ключ в памяти до закрытия страницы. */ }
+  }
+
   function sendRaw(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
   function sendTo(id, d) { sendRaw({ t: 'to', id: id, d: d }); }
   function sendAll(d) { sendRaw({ t: 'all', d: d }); }
@@ -122,7 +135,9 @@
   function connect() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = function () {
-      sendRaw({ t: 'host', token: token, code: sess && sess.code, key: sess && sess.key });
+      var msg = guest ? { t: 'guest_host', stockId: quizId } : { t: 'host', token: token };
+      if (sess) { msg.code = sess.code; msg.key = sess.key; }
+      sendRaw(msg);
     };
     ws.onmessage = function (ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
     ws.onclose = function () { showConn(true); setTimeout(connect, Math.min(5000, 600 * (++retry))); };
@@ -130,9 +145,12 @@
 
   function onMsg(m) {
     if (m.t === 'hosted') {
+      if (guest && !quiz) {
+        if (!m.quiz || m.quiz.id !== quizId || !Array.isArray(m.quiz.questions) || !m.quiz.questions.length) return showError('loadErr');
+        prepareQuiz(m.quiz);
+      }
       retry = 0; showConn(false);
-      sess = { code: m.code, key: m.key, quiz: quizId };
-      sessionStorage.setItem('gitak_room', JSON.stringify(sess));
+      saveRoom({ code: m.code, key: m.key, quiz: quizId });
       roomCode = m.code;
       var seen = {};
       (m.phones || []).forEach(function (ph) { seen[ph.id] = 1; upsert(ph); });
@@ -141,9 +159,9 @@
       else if (S.phase === 'lobby') updateLobby();
       order.forEach(syncPhone);
     } else if (m.t === 'err') {
-      if (m.reason === 'auth') location.href = '/teacher';
-      else if (m.reason === 'no_room') { sess = null; sessionStorage.removeItem('gitak_room'); try { ws.close(); } catch (e) { /* ignore */ } }
-      else if (m.reason === 'busy') alert('Server busy');
+      if (m.reason === 'no_room') { saveRoom(null); ws.close(); }
+      else if (m.reason === 'auth') location.href = backTo;
+      else showError(m.reason === 'busy' ? 'busy' : 'loadErr');
     } else if (m.t === 'p') onPhone(m);
   }
 
@@ -278,7 +296,7 @@
     try { var q = window.qrcode(0, 'M'); q.addData(link); q.make(); qrHTML = q.createImgTag(10, 2, 'QR'); } catch (e) { /* ignore */ }
     root.innerHTML =
       '<div class="qs">' +
-        '<div class="row"><h2 class="t">Գիտակ</h2><div class="grow"></div><button class="kb gray sm" data-act="exit">' + t('exit') + '</button></div>' +
+        '<div class="row"><h2 class="t">Գիտակ</h2><div class="grow room-title">' + (guest ? esc(quiz.title) : '') + '</div><button class="kb gray sm" data-act="exit">' + t('exit') + '</button></div>' +
         '<div class="lob">' +
           '<div><div class="qrbox">' + qrHTML + '</div><div class="code">' + roomCode + '</div><div class="link">' + esc(link) + '</div></div>' +
           '<div style="display:flex;flex-direction:column;gap:20px;min-height:0">' +
@@ -821,7 +839,7 @@
     else if (act === 'tab') { S.endTab = id; renderEnd(); }
     else if (act === 'csv') downloadCSV();
     else if (act === 'again') location.reload();
-    else if (act === 'exit') { sendRaw({ t: 'close' }); sessionStorage.removeItem('gitak_room'); location.href = '/teacher'; }
+    else if (act === 'exit') { sendRaw({ t: 'close' }); saveRoom(null); location.replace(backTo); }
   });
 
   document.addEventListener('keydown', function (e) {
@@ -865,33 +883,43 @@
   }, 150);
 
   /* ---------- Запуск ---------- */
+  function showError(message) {
+    if (ws) { ws.onclose = null; ws.close(); }
+    root.innerHTML = '<div class="qs intro"><div class="gn">' + t(message) + '</div><button class="kb" data-act="exit">' + t('exit') + '</button></div>';
+  }
+
+  function prepareQuiz(q) {
+    quiz = q;
+    /* Перемешиваем ответы один раз, сохраняя порядок при переподключении. */
+    var bags = {};
+    quiz.questions.forEach(function (x) {
+      var k = x.o ? x.o.length : 0;
+      if (k < 3) return;
+      if (!bags[k] || !bags[k].length) { bags[k] = []; for (var i = 0; i < k; i++) bags[k].push(i); shuffle(bags[k]); }
+      var target = bags[k].pop();
+      var right = x.o[x.c];
+      var rest = shuffle(x.o.filter(function (_, i) { return i !== x.c; }));
+      rest.splice(target, 0, right);
+      x.o = rest; x.c = target;
+    });
+  }
+
   function boot() {
-    if (!token || !quizId) { location.href = '/teacher'; return; }
-    sessionStorage.setItem('gitak_quiz', quizId);
+    if ((!guest && !token) || !quizId) { location.href = backTo; return; }
     try {
-      var s = JSON.parse(sessionStorage.getItem('gitak_room'));
+      if (!guest) sessionStorage.setItem('gitak_quiz', quizId);
+      var s = JSON.parse(sessionStorage.getItem(roomStore));
       if (s && s.quiz === quizId) sess = s;
     } catch (e) { /* ignore */ }
     root.innerHTML = '<div class="qs intro"><div class="gn">' + t('loading') + '</div></div>';
+    if (guest) return connect();
     fetch('/api/quizzes/' + encodeURIComponent(quizId), { headers: { Authorization: 'Bearer ' + token } })
       .then(function (r) { if (r.status === 401) { location.href = '/teacher'; throw 0; } if (!r.ok) throw new Error('x'); return r.json(); })
       .then(function (q) {
-        quiz = q;
-        /* Верный ответ каждый раз встаёт на случайное место, причём позиции распределены равномерно (без серий Բ Բ Բ) */
-        var bags = {};
-        quiz.questions.forEach(function (x) {
-          var k = x.o ? x.o.length : 0;
-          if (k < 3) return;
-          if (!bags[k] || !bags[k].length) { bags[k] = []; for (var i = 0; i < k; i++) bags[k].push(i); shuffle(bags[k]); }
-          var target = bags[k].pop();
-          var right = x.o[x.c];
-          var rest = shuffle(x.o.filter(function (_, i) { return i !== x.c; }));
-          rest.splice(target, 0, right);
-          x.o = rest; x.c = target;
-        });
+        prepareQuiz(q);
         connect();
       })
-      .catch(function (e) { if (e !== 0) root.innerHTML = '<div class="qs intro"><div class="gn">' + t('loadErr') + '</div><button class="kb" onclick="location.href=\'/teacher\'">' + t('exit') + '</button></div>'; });
+      .catch(function (e) { if (e !== 0) showError('loadErr'); });
   }
   boot();
 })();

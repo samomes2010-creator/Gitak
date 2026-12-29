@@ -18,6 +18,13 @@ input{width:100%;font:inherit;font-weight:800;font-size:30px;text-align:center;t
 a.b,button{display:block;width:100%;margin-top:12px;font:inherit;font-weight:900;font-size:26px;color:#fff;text-decoration:none;text-shadow:0 3px 0 rgba(0,0,0,.3);
   border:5px solid #1c1546;border-bottom-width:10px;border-radius:999px;padding:12px;background:#3ddc84;cursor:pointer}
 a.b.blue{background:#3a86ff}
+a.b.guest{background:#ffd23f;color:#1c1546;text-shadow:none}
+a.b:focus,button:focus{outline:4px solid #fff;outline-offset:3px}
+@media(max-height:620px),(max-width:420px){
+  body{padding:14px}h1{font-size:52px}.sub{font-size:17px;margin-bottom:12px}
+  .card{padding:14px;margin:12px 0}input{font-size:24px;padding:10px}
+  a.b,button{font-size:21px;padding:10px;margin-top:10px}
+}
 </style>
 </head>
 <body>
@@ -29,6 +36,7 @@ a.b.blue{background:#3a86ff}
     <button id="go">Ես աշակերտ եմ</button>
   </div>
   <a class="b blue" href="/teacher">Ես ուսուցիչ եմ</a>
+  <a class="b guest" href="/guest">Մուտք որպես հյուր</a>
 </div>
 <script>
 document.getElementById('go').onclick = function () {
