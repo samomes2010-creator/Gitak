@@ -16,6 +16,8 @@ const MAX_PHONES = 64; // quiz classrooms remain supported; mini-games support e
 const MINI_GAMES = new Set(['sumo', 'coins', 'last', 'platforms', 'bomb', 'hockey', 'football', 'racing']);
 const MINI_SOUNDS = new Set(['tick', 'go', 'dash', 'hit', 'fall', 'splash', 'win']);
 const MAX_FRAME = 100 * 1024;
+const STREAM_LEVELS = ['normal','lite','low'];
+const STREAM_INTERVAL = {normal:65,lite:115,low:150};
 const ACCS = ['none', 'horns', 'antenna', 'sprout', 'ears', 'crown', 'glasses', 'bow', 'hat', 'cap'];
 
 const app = express();
@@ -393,10 +395,15 @@ function handle(ws, m) {
       if (!mini || mini.id !== m.id || mini.worker !== ws.pid) return;
       if (m.t === 'mini_frame') {
         const now = Date.now();
-        if (now - mini.lastFrame < 65 || typeof m.frame !== 'string' || m.frame.length > MAX_FRAME ||
+        // One outstanding frame on the TV. Never build a queue of obsolete images.
+        if ((mini.flow && mini.awaitingFrame) || now - mini.lastFrame < STREAM_INTERVAL[mini.quality] ||
+            !room.host || room.host.bufferedAmount > MAX_FRAME ||
+            typeof m.frame !== 'string' || m.frame.length > MAX_FRAME ||
             !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.frame)) return;
         mini.lastFrame = now;
-        if (room.host && room.host.bufferedAmount < MAX_FRAME * 2) send(room.host, { t: m.t, id: mini.id, frame: m.frame });
+        const seq = ++mini.frameSeq;
+        if (mini.flow) mini.awaitingFrame = seq;
+        send(room.host, { t:m.t, id:mini.id, frame:m.frame, ...(mini.flow ? {seq} : {}) });
       } else if (m.t === 'mini_ready') {
         send(room.host, { t: m.t, id: mini.id, label: String(m.label || 'GO').slice(0, 24) });
       } else if (m.t === 'mini_done') {
@@ -481,13 +488,24 @@ function handle(ws, m) {
         return send(ws, { t: 'mini_lost', id });
       }
       stopMini(room);
-      room.mini = { id, worker: m.worker, slots: new Set(ids), lastFrame: 0, lastSound: 0 };
+      const quality = STREAM_LEVELS.includes(m.quality) ? m.quality : 'normal';
+      room.mini = { id, worker: m.worker, slots: new Set(ids), lastFrame: 0, lastSound: 0,
+        quality, flow: m.flow === 1, frameSeq:0, awaitingFrame:0 };
       const list = players.map((p, i) => ({
         slot: i, name: cleanName(p.name).slice(0, 10), color: cleanColor(p.color) || '#7c6cff',
         dark: cleanColor(p.dark) || '#3b2b75', acc: cleanAcc(p.acc)
       }));
-      send(worker.ws, { t: 'mini_start', id, game: m.game, ids, players: list,
+      send(worker.ws, { t: 'mini_start', id, game: m.game, ids, players: list, quality,
         online: ids.map(pid => !!(room.phones.get(pid) && room.phones.get(pid).ws)) });
+    } else if (m.t === 'mini_frame_ack') {
+      const mini=room.mini;
+      if (!mini || !mini.flow || mini.id!==m.id || !mini.awaitingFrame || mini.awaitingFrame!==m.seq) return;
+      mini.awaitingFrame=0;
+      // Downshift only; a slow display may request a cheaper stream without restarting physics.
+      if (STREAM_LEVELS.includes(m.quality) && STREAM_LEVELS.indexOf(m.quality)>STREAM_LEVELS.indexOf(mini.quality)) {
+        mini.quality=m.quality;
+        send(miniWorker(room),{t:'mini_quality',id:mini.id,quality:mini.quality});
+      }
     } else if (m.t === 'mini_stop') {
       if (room.mini && room.mini.id === m.id) stopMini(room);
     } else if (m.t === 'mini_pause') {

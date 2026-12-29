@@ -7,7 +7,15 @@
   var LET = ['Ա', 'Բ', 'Գ', 'Դ'];
 
   /* ---------- Масштаб сцены ---------- */
-  function fit() { stage.style.transform = 'scale(' + Math.min(innerWidth / 1920, innerHeight / 1080) + ')'; }
+  function fit() {
+    var scale=Math.min(innerWidth/1920,innerHeight/1080);
+    stage.style.transform='scale('+scale+')';
+    // Draw the video directly at the actual screen dimensions, not through the
+    // 1920×1080 transformed UI layer (which can allocate a large intermediate surface).
+    var img=document.getElementById('remote-frame'),w=Math.round(1920*scale),h=Math.round(1080*scale);
+    img.style.width=w+'px';img.style.height=h+'px';
+    img.style.left=Math.round((innerWidth-w)/2)+'px';img.style.top=Math.round((innerHeight-h)/2)+'px';
+  }
   addEventListener('resize', fit);
   addEventListener('orientationchange', function () { setTimeout(fit, 200); });
   fit();
@@ -31,6 +39,8 @@
     pickFailed: 'Չհաջողվեց բեռնել վիկտորինան։ Կրկին փորձիր։',
     remoteLoading: 'Խաղը բեռնվում է հեռախոսում...',
     remotePaused: 'Խաղը դադարեցված է',
+    tvLite: 'TV՝ թեթև', tvNormal: 'TV՝ սովորական',
+    localLoading: 'Խաղը բեռնվում է TV-ում...',
     resume: 'Շարունակել',
     offv: '—',
     miniGames: 'Մինի-խաղեր',
@@ -92,7 +102,10 @@
   ];
 
   /* ---------- Состояние ---------- */
-  var cfg = { teamSize: 1, secs: 20, gameCount: 3, mode: 'classic', games: {} };
+  var cfg = { teamSize: 1, secs: 20, gameCount: 3, mode: 'classic', games: {}, quality: 'lite' };
+  try { if (localStorage.getItem('gitak_tv_quality') === 'normal') cfg.quality='normal'; } catch(e) {}
+  if(cfg.quality==='lite')document.body.classList.add('tv-lite');else document.body.classList.remove('tv-lite');
+  var streamQuality=cfg.quality, LEVELS=['normal','lite','low'], FRAME_MS={normal:80,lite:1000/8,low:1000/6};
   var MODES = [{ id: 'classic', icon: '🎯' }, { id: 'speed', icon: '⚡' }, { id: 'risk', icon: '🎲' }, { id: 'last', icon: '👑' }];
   GAMES.forEach(function (g) { cfg.games[g.id] = true; });
   var S = {phase:'load',rev:0,started:false,teams:[],qi:0,lim:20,pad:[],mini:null,
@@ -111,7 +124,7 @@
   function soloMode() { return cfg.mode === 'last' || cfg.teamSize <= 1; }
   function availableGames() {
     return GAMES.filter(function (g) {
-      return cfg.games[g.id] && window.PartyGame && PartyGame.has(g.id);
+      return cfg.games[g.id];
     });
   }
   function countLimit() { return Math.max(0, quiz.count - 1); }
@@ -201,7 +214,7 @@
     if(!p || S.phase!=='mini')return;
     if (p.out) sendTo(id,{s:'out',alive:aliveCount()});
     else if(k<0) sendTo(id,{s:'watch',team:teamInfo(p)});
-    else if(S.remote && !S.remote.ready) sendTo(id,{s:'ready',game:S.mini.game.name,color:S.mini.parts[k].color});
+    else if(S.localLoading || (S.remote && !S.remote.ready)) sendTo(id,{s:'ready',game:S.mini.game.name,color:S.mini.parts[k].color});
     else sendTo(id,{s:'pad',label:S.label||'GO',color:S.mini.parts[k].color});
   }
   function ranked() {return S.ranked||[];}
@@ -221,8 +234,8 @@
     S.teams=m.teams||[]; S.ranked=m.ranked||[]; S.alive=m.alive; S.outNow=m.outNow||[];
     S.last=m.last; S.question=m.question; S.counts=m.counts||[]; S.closest=m.closest||[];
     S.stats=m.stats||[]; S.topOk=m.topOk||[]; S.topFast=m.topFast||[];
-    S.miniRows=m.miniRows||[]; S.pendingMini=false; S.pad=[]; S.mini=null; S.triedWorkers=[];
-    S.lastTick=99; S.label='';
+    S.miniRows=m.miniRows||[]; S.pendingMini=false; S.localLoading=null; S.pad=[]; S.mini=null; S.triedWorkers=[];
+    S.lastTick=99; S.label=''; S.clockSecond=null; S.clockCount=null;
     var seen={};
     (m.players||[]).forEach(function(p){seen[p.id]=true;upsert(p);});
     order=order.filter(function(id){if(seen[id])return true;delete P[id];return false;});
@@ -253,16 +266,20 @@
   function renderClock(m) {
     if (!m) return;
     var left=Math.max(0,m.left),sec=Math.ceil(left),a,b;
+    var secChanged=sec!==S.clockSecond, count=m.done+':'+m.total, countChanged=count!==S.clockCount;
+    S.clockSecond=sec; S.clockCount=count;
     if(S.phase==='q'){
-      a=$id('qt');b=$id('qbar');
-      if(a)a.textContent=sec;
-      if(b)b.style.width=(left/S.lim*100)+'%';
-      a=$id('acnt');if(a)a.textContent=t('answered',m.done,m.total);
+      if(secChanged){
+        a=$id('qt');b=$id('qbar');
+        if(a)a.textContent=sec;
+        if(b)b.style.width=(Math.min(sec,S.lim)/S.lim*100)+'%';
+      }
+      if(countChanged){a=$id('acnt');if(a)a.textContent=t('answered',m.done,m.total);}
     } else if(S.phase==='stake'){
-      a=$id('scd');if(a)a.textContent=sec;
-      a=$id('scnt');if(a)a.textContent=t('stakeCnt',m.done,m.total);
+      if(secChanged){a=$id('scd');if(a)a.textContent=sec;}
+      if(countChanged){a=$id('scnt');if(a)a.textContent=t('stakeCnt',m.done,m.total);}
     } else if(S.phase==='intro'){
-      a=$id('cd');if(a)a.textContent=sec;
+      if(secChanged){a=$id('cd');if(a)a.textContent=sec;}
     } else return;
     if(left>0&&sec<=5&&sec!==S.lastTick){S.lastTick=sec;GK.sfx.tick();}
   }
@@ -280,7 +297,7 @@
     try { var q = window.qrcode(0, 'M'); q.addData(link); q.make(); qrHTML = q.createImgTag(10, 2, 'QR'); } catch (e) { /* ignore */ }
     root.innerHTML =
       '<div class="qs">' +
-        '<div class="row"><h2 class="t">Գիտակ</h2><div class="grow room-title">' + esc(quiz.title) + '</div><button class="kb gray sm" data-act="exit">' + t('exit') + '</button></div>' +
+        '<div class="row"><h2 class="t">Գիտակ</h2><div class="grow room-title">' + esc(quiz.title) + '</div><button id="tvquality" class="kb blue sm tv-quality" data-act="tvquality" aria-pressed="' + (cfg.quality==='lite') + '">' + t(cfg.quality==='lite'?'tvLite':'tvNormal') + '</button><button class="kb gray sm" data-act="exit">' + t('exit') + '</button></div>' +
         '<div class="lob">' +
           '<div><div class="qrbox">' + qrHTML + '</div><div class="code">' + roomCode + '</div><div class="link">' + esc(link) + '</div></div>' +
           '<div style="display:flex;flex-direction:column;gap:20px;min-height:0">' +
@@ -312,7 +329,7 @@
       (soloMode() ? '' : stepper('teamSize', t('teamSize'), cfg.teamSize)) +
       (cfg.mode === 'speed' ? '' : stepper('secs', t('secs'), cfg.secs)) +
       stepper('gameCount', t('gameCount'), Math.min(cfg.gameCount, countLimit()));
-    $id('gtog').innerHTML = GAMES.filter(function (g) { return window.PartyGame && PartyGame.has(g.id); }).map(function (g) {
+    $id('gtog').innerHTML = GAMES.map(function (g) {
       return '<button class="gt' + (cfg.games[g.id] ? '' : ' off') + '" data-act="gt" data-id="' + g.id + '">' + g.icon + ' ' + g.name + '</button>';
     }).join('');
     $id('gamehint').textContent = soloMode() ? t('teamSports') : '';
@@ -446,24 +463,57 @@
     launchLocalMini(list);
   }
 
+  var scriptWaiters=Object.create(null);
+  function loadScript(url, done) {
+    if(scriptWaiters[url]) {scriptWaiters[url].push(done);return;}
+    var script=document.createElement('script');
+    scriptWaiters[url]=[done];
+    var timer;
+    function complete(ok) {
+      var waiting=scriptWaiters[url];if(!waiting)return;
+      delete scriptWaiters[url];clearTimeout(timer);
+      script.onload=script.onerror=null;
+      if(!ok&&script.parentNode)script.parentNode.removeChild(script);
+      waiting.forEach(function(cb){cb(ok);});
+    }
+    script.onload=function(){complete(true);};
+    script.onerror=function(){complete(false);};
+    timer=setTimeout(function(){complete(false);},12000);
+    script.src=url;document.head.appendChild(script);
+  }
+  function loadLocalGame(id, done) {
+    function game(ok) {
+      if(!ok || !window.PartyGame)return done(false);
+      if(PartyGame.has(id))return done(true);
+      loadScript('/'+id+'.js?v=2',function(ok){done(ok&&PartyGame.has(id));});
+    }
+    if(window.PartyGame)game(true);
+    else loadScript('/game.js?v=5',game);
+  }
   function launchLocalMini(list) {
-    var g = S.mini.game, ok = false;
-    // No stale joystick from a previous round.
-    S.pad.forEach(function (id) {
-      var p = P[id]; if (!p) return;
-      p.inp = null; p.lastN = 0; p.c = { x: 0, y: 0, act: false, press: false };
-    });
-    try {
-      ok = PartyGame.start({
-        gameId: g.id, players: list,
-        onExit: function () { finishMini(null); },
-        onFinish: function (res) { finishMini(res); }
+    var g=S.mini.game, job={rev:S.rev};
+    S.localLoading=job;
+    root.innerHTML='<div class="qs intro"><div class="gn">'+t('localLoading')+'</div><button class="kb gray sm" data-act="skipg">'+t('skipG')+'</button></div>';
+    loadLocalGame(g.id,function(loaded){
+      if(S.localLoading!==job||S.rev!==job.rev||S.phase!=='mini'||S.pendingMini)return;
+      S.localLoading=null;
+      if(!loaded)return finishMini(null);
+      S.pad.forEach(function(id){
+        var p=P[id];if(!p)return;
+        p.inp=null;p.lastN=0;p.c={x:0,y:0,act:false,press:false};
       });
-    } catch (e) { ok = false; }
-    if (!ok) { finishMini(null); return; }
-    setMiniPads(($id('pad-btn-label') || {}).textContent || 'GO');
-    S.panelSince = 0;
-    S.parts0 = S.mini.parts.length;
+      var ok=false;
+      try {
+        ok=PartyGame.start({
+          gameId:g.id,players:list,
+          screen:cfg.quality==='lite'?{width:640,height:360,fps:15}:{width:1280,height:720,fps:30},
+          onExit:function(){finishMini(null);},onFinish:function(res){finishMini(res);}
+        });
+      } catch(e){}
+      if(!ok)return finishMini(null);
+      setMiniPads(($id('pad-btn-label')||{}).textContent||'GO');
+      S.panelSince=0;S.parts0=S.mini.parts.length;
+    });
   }
 
   function setMiniPads(label) {
@@ -474,7 +524,7 @@
   function startRemoteMini(list, p) {
     var layer = $id('game-layer'), img = $id('remote-frame');
     if (!layer || !img || !ws || ws.readyState !== 1) return false;
-    var r = S.remote = { id: ++S.remoteSeq, list: list, worker: p.id, since: Date.now(), last: 0, ready: false, paused: false, decoding: false };
+    var r = S.remote = { id: ++S.remoteSeq, list: list, worker: p.id, since: Date.now(), last: 0, ready: false, paused: false, decoding: false, quality:streamQuality, slow:0, lastShown:0 };
     p.work = (p.work || 0) + 1;
     img.removeAttribute('src');
     $id('remote-status').textContent = t('remoteLoading');
@@ -482,8 +532,9 @@
     $id('remote-menu').style.display = 'none';
     layer.classList.add('remote'); layer.classList.add('open');
     document.body.classList.add('playing');
+    document.body.classList.add('remote-playing');
     try { if (window.PartyMusic) PartyMusic.play('game:' + S.mini.game.id); } catch (e) { /* ignore */ }
-    sendRaw({ t: 'mini_start', id: r.id, worker: p.id, game: S.mini.game.id, ids: S.pad.slice(), players: list });
+    sendRaw({ t: 'mini_start', id: r.id, worker: p.id, game: S.mini.game.id, ids: S.pad.slice(), players: list, flow:1, quality:r.quality });
     return true;
   }
 
@@ -496,6 +547,7 @@
     img.onload = img.onerror = null; img.removeAttribute('src');
     layer.classList.remove('remote'); layer.classList.remove('open');
     document.body.classList.remove('playing');
+    document.body.classList.remove('remote-playing');
     $id('remote-menu').style.display = 'none';
     try { if (window.PartyMusic) PartyMusic.duck(false); } catch (e) { /* ignore */ }
   }
@@ -515,27 +567,43 @@
       r.ready = true;
       setMiniPads(m.label);
     } else if (m.t === 'mini_frame') {
-      r.last = Date.now();
-      var img = $id('remote-frame');
-      if (r.decoding) return; // drop obsolete frames instead of buffering them
-      r.decoding = true;
-      img.onload = function () {
-        if (S.remote !== r) return;
-        r.decoding = false;
-        $id('remote-status').style.display = 'none';
-      };
-      img.onerror = function () { if (S.remote === r) fallbackMini(); };
-      img.src = m.frame;
+      r.last=Date.now();
+      var img=$id('remote-frame'), received=r.last;
+      if(r.decoding)return; // Legacy server safety; new server waits for each acknowledgement.
+      function ack(failed) {
+        if(S.remote!==r)return;
+        r.decoding=false;
+        var now=Date.now(), gap=r.lastShown?now-r.lastShown:0, ms=FRAME_MS[r.quality];
+        if(!r.paused){
+          var slow=failed || now-received > ms*0.8 || gap > ms*2.2;
+          r.slow=slow?r.slow+1:Math.max(0,r.slow-1);
+          if(r.slow>=3 && r.quality!=='low'){
+            r.quality=LEVELS[LEVELS.indexOf(r.quality)+1];streamQuality=r.quality;r.slow=0;
+          }
+        }
+        r.lastShown=now;
+        if(m.seq!==undefined)sendRaw({t:'mini_frame_ack',id:r.id,seq:m.seq,quality:r.quality});
+        if(!failed && !r.shown){
+          r.shown=true;$id('remote-status').style.display='none';
+        }
+        if(failed && r.quality==='low' && r.slow>=3)fallbackMini();
+      }
+      // Identical paused/static frames need no additional decoding.
+      if(img.getAttribute('src')===m.frame && r.shown){ack(false);return;}
+      r.decoding=true;
+      img.onload=function(){ack(false);};
+      img.onerror=function(){ack(true);};
+      img.src=m.frame;
     } else if (m.t === 'mini_done') {
       stopRemoteMini();
       finishMini({ ranking: m.ranking, places: m.places });
-    } else if (m.t === 'mini_sound' && PartyGame.playEffect) PartyGame.playEffect(m.sound);
+    } else if (m.t === 'mini_sound' && GK.miniEffect) GK.miniEffect(m.sound);
   }
 
   function pauseRemote(on) {
     var r = S.remote;
     if (!r) return;
-    r.paused = on;
+    r.paused = on; r.lastShown=0; r.slow=0;
     sendRaw({ t: 'mini_pause', id: r.id, paused: on });
     $id('remote-menu').style.display = on ? 'flex' : 'none';
     try { if (window.PartyMusic) PartyMusic.duck(on); } catch (e) { /* ignore */ }
@@ -687,6 +755,13 @@
       if (k === 'secs') cfg.secs = Math.min(120, Math.max(5, cfg.secs + d * 5));
       if (k === 'gameCount') cfg.gameCount = Math.min(countLimit(), Math.max(0, Math.min(cfg.gameCount, countLimit()) + d));
       updateLobby();
+    }
+    else if(act==='tvquality' && S.phase==='lobby'){
+      cfg.quality=cfg.quality==='lite'?'normal':'lite';streamQuality=cfg.quality;
+      if(cfg.quality==='lite')document.body.classList.add('tv-lite');else document.body.classList.remove('tv-lite');
+      el.textContent=t(cfg.quality==='lite'?'tvLite':'tvNormal');
+      el.setAttribute('aria-pressed',cfg.quality==='lite'?'true':'false');
+      try{localStorage.setItem('gitak_tv_quality',cfg.quality);}catch(e){}
     }
     else if (act === 'gt') { if (gameById(id)) { cfg.games[id] = !cfg.games[id]; updateLobby(); } }
     else if (act === 'format') { cfg.teamSize = id === 'teams' ? Math.max(2, cfg.teamSize) : 1; updateLobby(); }

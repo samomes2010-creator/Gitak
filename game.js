@@ -19,7 +19,11 @@
   var layer = $('game-layer');
   var workerPage = !!$('worker-canvas');
   var canvas = workerPage ? $('worker-canvas') : $('game-canvas');
-  if (workerPage) { CW = canvas.width; CH = canvas.height; SC = CW / W; }
+  CW = canvas.width; CH = canvas.height; SC = CW / W;
+  function resizeCanvas(width, height) {
+    if (!width || !height || (CW === width && CH === height)) return;
+    CW = canvas.width = width; CH = canvas.height = height; SC = CW / W;
+  }
   var ctx = canvas.getContext('2d');
   var panel = $('game-panel');
   var gpIcon = $('gp-icon');
@@ -722,8 +726,11 @@
     }
     if (S.worker) {
       // Physics stays on the phone; render/encode at a capped frame rate.
-      if (S.ended || now - S.lastRender >= (S.paused ? 500 : 80)) {
+      var interval = S.worker.interval ? S.worker.interval() : 80;
+      if (S.ended || now - S.lastRender >= (S.paused ? 500 : interval - 2)) {
         S.lastRender = now;
+        var size = S.worker.size && S.worker.size();
+        if (size) resizeCanvas(size.width, size.height);
         render();
         S.worker.frame(canvas);
       }
@@ -732,7 +739,7 @@
         stop();
         worker.done(result);
       }
-    } else if (now - S.lastRender >= (1000 / 30 - 2)) {
+    } else if (now - S.lastRender >= (S.renderInterval - 2)) {
       S.lastRender = now;
       render();
     }
@@ -769,6 +776,8 @@
       return { i: i, slot: p.slot, name: p.name, color: p.color, dark: p.dark, acc: p.acc };
     });
     S.worker = cfg.worker || null;
+    if (cfg.screen) resizeCanvas(cfg.screen.width, cfg.screen.height);
+    S.renderInterval = cfg.screen && cfg.screen.fps ? 1000 / cfg.screen.fps : 1000 / 30;
     S.lastRender = -1000;
     S.onExit = cfg.onExit;
     S.gameId = cfg.gameId;

@@ -62,3 +62,15 @@ test('elimination and team scoring retain original behavior',()=>{
   b.ids.forEach(id=>b.match.answer(id,{t:'ans',q:0,round:b.match.round,a:0}));
   assert(b.match.snapshot().ranked.every(u=>u.score===1000&&u.members.length===2));
 });
+test('clock publishes only when the displayed second or answer count changes',()=>{
+  const {match:m,ids,host,advance}=fixture([choice],2);
+  m.start({secs:20,gameCount:0});
+  const before=host.filter(x=>x.t==='quiz_clock').length;
+  advance(250);advance(250);advance(250);
+  assert.equal(host.filter(x=>x.t==='quiz_clock').length,before+1);
+  advance(250);
+  assert.equal(host.filter(x=>x.t==='quiz_clock').length,before+2);
+  m.answer(ids[0],{t:'ans',q:0,round:m.round,a:0});
+  assert.equal(host.filter(x=>x.t==='quiz_clock').length,before+3);
+  assert.equal(host.at(-1).done,1);
+});

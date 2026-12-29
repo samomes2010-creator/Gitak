@@ -132,6 +132,36 @@ test('eight-phone room, guest quiz switching and authorized mini-game worker', {
     assert.deepEqual((await host.type('mini_done')).ranking, ranking);
     await phones[0].type('mini_stop');
 
+    // The new TV stream is credit-based. A slow decoder never gets a queue.
+    const flowJob={...job,id:423,flow:1,quality:'lite'};
+    host.send(flowJob);
+    assert.equal((await phones[0].type('mini_start')).quality,'lite');
+    phones[0].send({t:'mini_frame',id:423,frame});
+    const f1=await host.type('mini_frame');
+    assert.equal(f1.seq,1);
+    await delay(125);
+    phones[0].send({t:'mini_frame',id:423,frame});
+    await delay(125);
+    assert.equal(host.messages.some(m=>m.t==='mini_frame'),false);
+    // Wrong ACK cannot unlock; controllers cannot change stream quality.
+    host.send({t:'mini_frame_ack',id:423,seq:99,quality:'low'});
+    phones[1].send({t:'mini_frame_ack',id:423,seq:1,quality:'low'});
+    phones[0].send({t:'mini_frame',id:423,frame});
+    await delay(125);
+    assert.equal(host.messages.some(m=>m.t==='mini_frame'),false);
+    host.send({t:'mini_frame_ack',id:423,seq:1,quality:'low'});
+    assert.equal((await phones[0].type('mini_quality')).quality,'low');
+    phones[0].send({t:'mini_frame',id:423,frame});
+    const f2=await host.type('mini_frame');
+    assert.equal(f2.seq,2);
+    host.send({t:'mini_frame_ack',id:423,seq:2,quality:'normal'});
+    await delay(170);
+    phones[0].send({t:'mini_frame',id:423,frame});
+    assert.equal((await host.type('mini_frame')).seq,3);
+    assert.equal(phones[0].messages.some(m=>m.t==='mini_quality'),false);
+    host.send({t:'mini_stop',id:423});
+    await phones[0].type('mini_stop');
+
     // Eight players are supported in both sports, and loss of the worker
     // returns control to the TV for a local fallback.
     for (const game of ['hockey', 'football']) {

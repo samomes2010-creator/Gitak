@@ -118,6 +118,36 @@
     }
   };
 
+  function miniTone(f, d, type, vol, slide, delay) {
+    var out = w.PartyMusic && w.PartyMusic.effectsOutput();
+    if (!out) return;
+    var AC = out.context;
+    if (AC.state && AC.state !== 'running') return;
+    var t = AC.currentTime + (delay || 0);
+    var o = AC.createOscillator();
+    var g = AC.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + d);
+    g.gain.setValueAtTime(vol || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g);
+    g.connect(out);
+    o.start(t);
+    o.stop(t + d + 0.03);
+  }
+
+  var miniSfx = {
+    tick:   function () { miniTone(520, 0.08, 'square', 0.05); },
+    go:     function () { miniTone(660, 0.1, 'square', 0.07); miniTone(990, 0.25, 'square', 0.07, 1, 0.1); },
+    dash:   function () { miniTone(260, 0.2, 'sawtooth', 0.06, 2.4); },
+    hit:    function () { miniTone(190, 0.16, 'square', 0.1, 0.35); miniTone(90, 0.2, 'sine', 0.18, 0.5); },
+    fall:   function () { miniTone(700, 0.6, 'sine', 0.09, 0.18); },
+    splash: function () { miniTone(300, 0.25, 'triangle', 0.1, 0.4); },
+    win:    function () { [523, 659, 784, 1047].forEach(function (f, i) { miniTone(f, 0.22, 'triangle', 0.1, 1, i * 0.11); }); }
+  };
+  function miniEffect(name) { if (miniSfx[name]) miniSfx[name](); }
+
   /* ---------- Мелодии: «темп|нота:длительность ...», аккорд через +, пауза R ---------- */
   var SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function noteFreq(tok) {
@@ -184,5 +214,5 @@
   }
 
   w.GK = { COLORS: COLORS, ACCS: ACCS, darken: darken, esc: esc, queryParam: queryParam, blobHTML: blobHTML,
-    sfx: sfx, melody: { play: playMelody, parse: parseMelody }, flag: flagSVG, media: media };
+    sfx: sfx, miniEffect: miniEffect, melody: { play: playMelody, parse: parseMelody }, flag: flagSVG, media: media };
 })(window);

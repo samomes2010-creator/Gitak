@@ -156,7 +156,14 @@ class QuizMatch {
       done: active.filter(p => this.phase === 'q' ? this.answers.has(p.id) : this.stakes.has(p.id)).length,
       total: active.length };
   }
-  publishClock() { if (['q','stake','intro'].includes(this.phase)) this.io.host(this.clock()); }
+  publishClock() {
+    if (!['q','stake','intro'].includes(this.phase)) return;
+    const clock=this.clock();
+    const key=[clock.rev,Math.ceil(clock.left),clock.done,clock.total].join(':');
+    if (key===this.clockKey) return;
+    this.clockKey=key;
+    this.io.host(clock);
+  }
   visibleQuestion(reveal = false) {
     const q = this.questions[this.qi];
     const safe = { q: q.q, o: q.o || [], ...(q.m ? { m: q.m } : {}), ...(q.t === 'num' ? { t: 'num', u: q.u || '' } : {}) };
@@ -185,7 +192,7 @@ class QuizMatch {
   publish() { this.io.host(this.snapshot()); }
   phaseTo(phase, seconds = 0) {
     this.clearTimer();
-    this.phase = phase; this.rev++; this.deadline = seconds ? this.now() + seconds * 1000 : 0;
+    this.phase = phase; this.rev++; this.clockKey=null; this.deadline = seconds ? this.now() + seconds * 1000 : 0;
     if (seconds && this.automatic) {
       this.timer = setInterval(() => this.tick(), 250);
       this.timer.unref();

@@ -6,19 +6,19 @@
 <title>Գիտակ — խաղի էկրան</title>
 <link rel="stylesheet" href="fonts/armenian.css">
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="quiz.css?v=6">
+<link rel="stylesheet" href="quiz.css?v=7">
 </head>
-<body>
+<body class="tv-lite">
 <div id="viewport">
+  <img id="remote-frame" alt="">
   <div id="stage" data-screen="quiz">
     <div id="qbg"></div>
     <div id="quiz"></div>
 
     <!-- Игровой слой движка Party Arena -->
     <div id="game-layer">
-      <canvas id="game-canvas" width="1280" height="720"></canvas>
+      <canvas id="game-canvas" width="1" height="1"></canvas>
       <div id="remote-game">
-        <img id="remote-frame" alt="">
         <div id="remote-status"></div>
         <div id="remote-menu">
           <h2>Խաղը դադարեցված է</h2>
@@ -51,18 +51,9 @@
 </div>
 
 <script src="music.js?v=3"></script>
-<script src="game.js?v=4"></script>
-<script src="sumo.js?v=2"></script>
-<script src="coins.js?v=2"></script>
-<script src="last.js?v=2"></script>
-<script src="platforms.js?v=2"></script>
-<script src="bomb.js?v=2"></script>
-<script src="hockey.js?v=2"></script>
-<script src="football.js?v=2"></script>
-<script src="racing.js?v=2"></script>
 <script src="qr.js"></script>
 <script src="fs.js"></script>
-<script src="common.js?v=3"></script>
-<script src="host.js?v=5"></script>
+<script src="common.js?v=4"></script>
+<script src="host.js?v=6"></script>
 </body>
 </html>

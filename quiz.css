@@ -179,7 +179,11 @@ body.touch #pad{display:none!important}
 #remote-game{display:none;position:absolute;top:0;left:0;right:0;bottom:0}
 #game-layer.remote #remote-game{display:block}
 #game-layer.remote #game-canvas{display:none}
-#remote-frame{width:100%;height:100%;display:block;object-fit:contain}
+#remote-frame{position:absolute;display:none;object-fit:contain}
+body.remote-playing #remote-frame{display:block}
+body.remote-playing #stage{background:transparent}
+body.remote-playing #qbg,body.remote-playing #quiz{display:none}
+body.remote-playing #game-layer.remote{background:transparent}
 #remote-status{position:absolute;top:48%;left:0;right:0;text-align:center;font-size:48px;color:#fff}
 #remote-menu{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(20,12,58,.85);
   flex-direction:column;align-items:center;justify-content:center;gap:24px;font-size:44px}
@@ -188,3 +192,20 @@ body.touch #pad{display:none!important}
 /* Keep the pause control clear of the eighth score tile. */
 #game-layer .btn-pause{top:auto;bottom:25px;right:30px;width:76px;height:76px;font-size:29px;opacity:.92}
 #remote-menu [data-music]{min-width:0;width:110px;padding:8px 0}
+
+/* TV low-power mode: static UI, opaque surfaces and no animated decoration. */
+body.tv-lite #stage,body.tv-lite #stage *,body.tv-lite #stage *:before,body.tv-lite #stage *:after {
+  -webkit-animation:none!important;animation:none!important;
+  -webkit-transition:none!important;transition:none!important;
+  -webkit-filter:none!important;filter:none!important;box-shadow:none!important;text-shadow:none!important;
+}
+body.tv-lite #qbg{background:#30318c}
+body.tv-lite #quiz .card{background:#4a479c;border-color:#6a65b4}
+body.tv-lite .chip{background:#4a479c}
+body.tv-lite .lbrow{background:#514da0}
+body.tv-lite .quiz-pick{background:#4a479c}
+body.tv-lite .confetti{display:none!important}
+body.tv-lite #game-layer:not(.open),body.tv-lite #game-panel:not(.open){display:none}
+body.tv-lite #remote-menu{background:#201650}
+body.tv-lite .bar i{transition:none}
+.tv-quality{white-space:nowrap}
